@@ -1,8 +1,7 @@
-name: Build desktop apps and publish a release
+name: Build VeloClip desktop apps and publish release
 on:
   push:
-    branches: [main]
-    paths: ['web/**', 'desktop/**', 'scripts/**', '.github/workflows/release.yml']
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,11 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Install
+        with:
+          node-version: 22
+      - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci || npm install
-      - name: Build
+      - name: Build desktop installers
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -36,7 +36,6 @@ jobs:
           if-no-files-found: warn
   release:
     needs: desktop
-    # GitHub's Mac machines are sometimes unavailable; still release Windows/Linux and keep the last Mac build
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -44,48 +43,50 @@ jobs:
       - name: Read version
         id: v
         run: echo "tag=v$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Zip the web app (run anywhere)
+      - name: Zip standalone web app
         run: |
           mkdir -p out
-          cp -r web scripts README.md LICENSE THIRD_PARTY_NOTICES.md out/
-          (cd out && zip -qr ../Clipmint-web-${{ steps.v.outputs.tag }}.zip .)
+          cp -r web scripts start-velocip.bat LICENSE THIRD_PARTY_NOTICES.md out/
+          (cd out && zip -qr ../VeloClip-Web-${{ steps.v.outputs.tag }}.zip .)
       - uses: actions/download-artifact@v4
-        with: { path: dl, merge-multiple: true }
-      - name: Give every download a stable name (so /releases/latest/download/<name> never 404s)
+        with:
+          path: dl
+          merge-multiple: true
+      - name: Normalize release asset filenames
         run: |
           set -e
           mkdir -p rel
-          cp dl/*-win-x64.exe            rel/Clipmint-Windows-x64.exe
-          cp dl/*-win-arm64.exe          rel/Clipmint-Windows-arm64.exe
-          cp dl/*-windows-portable.exe   rel/Clipmint-Windows-Portable.exe
-          if ls dl/*-mac-universal.dmg >/dev/null 2>&1; then cp dl/*-mac-universal.dmg rel/Clipmint-macOS.dmg
+          ls dl/*-win-x64.exe >/dev/null 2>&1          && cp dl/*-win-x64.exe          rel/VeloClip-Windows-x64.exe || true
+          ls dl/*-win-arm64.exe >/dev/null 2>&1        && cp dl/*-win-arm64.exe        rel/VeloClip-Windows-arm64.exe || true
+          ls dl/*-windows-portable.exe >/dev/null 2>&1 && cp dl/*-windows-portable.exe rel/VeloClip-Windows-Portable.exe || true
+          if ls dl/*-mac-universal.dmg >/dev/null 2>&1; then
+            cp dl/*-mac-universal.dmg rel/VeloClip-macOS.dmg
           else
-            echo "::warning::No macOS build this time (GitHub Mac runners unavailable) — re-publishing the previous Mac version"
-            curl -fL --retry 3 -o rel/Clipmint-macOS.dmg https://github.com/${{ github.repository }}/releases/latest/download/Clipmint-macOS.dmg
+            echo "::warning::macOS runner unavailable; skipping DMG for this release."
           fi
-          cp dl/*-linux-x86_64.AppImage  rel/Clipmint-Linux-x64.AppImage
-          cp dl/*-linux-arm64.AppImage   rel/Clipmint-Linux-arm64.AppImage
-          cp dl/*-linux-amd64.deb        rel/Clipmint-Linux-x64.deb
-          cp Clipmint-web-${{ steps.v.outputs.tag }}.zip rel/Clipmint-Web.zip
+          ls dl/*-linux-x86_64.AppImage >/dev/null 2>&1 && cp dl/*-linux-x86_64.AppImage rel/VeloClip-Linux-x64.AppImage || true
+          ls dl/*-linux-arm64.AppImage >/dev/null 2>&1  && cp dl/*-linux-arm64.AppImage  rel/VeloClip-Linux-arm64.AppImage || true
+          ls dl/*-linux-amd64.deb >/dev/null 2>&1       && cp dl/*-linux-amd64.deb       rel/VeloClip-Linux-x64.deb || true
+          cp VeloClip-Web-${{ steps.v.outputs.tag }}.zip rel/VeloClip-Web.zip
           ls -la rel
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Clipmint ${{ steps.v.outputs.tag }}
+          name: VeloClip ${{ steps.v.outputs.tag }}
           make_latest: true
           body: |
-            **Easiest:** use the web app — https://bennettc1213.github.io/clipmint-app/ (works on any device, installable).
+            ## VeloClip ${{ steps.v.outputs.tag }}
 
-            | Download | For |
+            | Download | Platform |
             | --- | --- |
-            | `Clipmint-Windows-x64.exe` | Windows installer (most PCs) |
-            | `Clipmint-Windows-arm64.exe` | Windows on ARM (Surface Pro X, Snapdragon laptops) |
-            | `Clipmint-Windows-Portable.exe` | Windows, no install |
-            | `Clipmint-macOS.dmg` | macOS (Intel + Apple silicon) — first open: System Settings → Privacy & Security → **Open Anyway** |
-            | `Clipmint-Linux-x64.AppImage` / `-arm64.AppImage` / `-x64.deb` | Linux and ChromeOS Linux |
-            | `Clipmint-Web.zip` | Run locally on anything (see README) |
+            | `VeloClip-Windows-x64.exe` | Windows 10/11 installer (x64) |
+            | `VeloClip-Windows-arm64.exe` | Windows on ARM installer |
+            | `VeloClip-Windows-Portable.exe` | Windows portable (no install) |
+            | `VeloClip-macOS.dmg` | macOS Universal (Intel + Apple Silicon) |
+            | `VeloClip-Linux-x64.AppImage` / `-arm64.AppImage` / `-x64.deb` | Linux |
+            | `VeloClip-Web.zip` | Local zero-install web studio (`start-velocip.bat`) |
 
-            Apps aren't code-signed yet: on Windows click *More info → Run anyway*; on macOS right-click the app → *Open*.
-          fail_on_unmatched_files: true
+            Note: Unsigned builds — on Windows click *More info → Run anyway*; on macOS open *System Settings → Privacy & Security → Open Anyway*.
+          fail_on_unmatched_files: false
           files: rel/*

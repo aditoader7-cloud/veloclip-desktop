@@ -1,50 +1,136 @@
-/* Clipmint — long video to short clips, entirely in the browser.
-   Pipeline: decode audio -> Whisper (worker) -> Claude picks + scores clips -> face tracking -> canvas render -> MediaRecorder export */
+/* VeloClip — long video to viral vertical clips, 100% local in the browser (based on Clipmint MIT).
+   Pipeline: decode audio -> Whisper RO/EN (worker) -> AI/Local Virality 0-99 & Hook Reward -> face tracking -> canvas render -> WebCodecs MP4 export */
 {
 const $ = (id) => document.getElementById(id);
+const DESKTOP_DOWNLOAD_URL = '/descarca.html'; // Pagina prietenoasă de download Windows/Mac
+const T = (k, fb) => (window.VC_I18N ? window.VC_I18N.t(k, fb) : (fb || k));
+const DESKTOP = () => window.velocipDesktop || window.clipmintDesktop;
 const S = {
   file: null, url: '', duration: 0, vw: 1280, vh: 720,
   segments: [], words: [], clips: [], importedSegs: null,
   current: null, playing: false, exporting: false,
+  safeZone: false, cpmPreset: 'farmos',
 };
 
 /* ---------- caption templates ---------- */
 const TEMPLATES = {
-  hustle:    { name: 'Hustle',      font: '900 {s}px Montserrat, sans-serif', per: 3, upper: true, stroke: 0.2, shadow: 0.06, entry: 'pop', activeColor: true, activeScale: 0.1, altKw: true, hi: '#ffd600', hi2: '#2bff88' },
-  bounce:    { name: 'Bounce',      font: '400 {s}px "Luckiest Guy", sans-serif', per: 2, upper: true, stroke: 0.24, shadow: 0.09, entry: 'pop', activeColor: true, activeScale: 0.16, tilt: true, altKw: true, kwScale: 0.1, scale: 1.12, hi: '#ffe600', hi2: '#39ff6a' },
-  highlight: { name: 'Highlighter', font: '400 {s}px "Archivo Black", sans-serif', per: 3, upper: true, stroke: 0.13, entry: 'pop', box: true, boxText: '#000', activeScale: 0.06, hi: '#a6ff00', hi2: '#ff6a3d' },
-  neon:      { name: 'Neon',        font: '800 {s}px Poppins, sans-serif', per: 3, upper: false, glow: true, activeColor: true, entry: 'fade', shadow: 0.03, activeScale: 0.06, hi: '#00e5ff', hi2: '#ff3df0' },
-  deepdive:  { name: 'Deep Dive',   font: '700 {s}px Poppins, sans-serif', per: 6, upper: false, lower: true, dim: true, activeColor: true, shadow: 0.05, entry: 'slide', scale: 0.86, lh: 1.22, hi: '#6ef3ff', hi2: '#ffd23f' },
-  karaoke:   { name: 'Karaoke',     font: '800 {s}px Montserrat, sans-serif', per: 5, upper: false, wipe: true, stroke: 0.16, entry: 'fade', scale: 0.9, hi: '#19e08a', hi2: '#ffd23f' },
-  cinema:    { name: 'Cinema',      font: '400 {s}px "Bebas Neue", sans-serif', per: 3, upper: true, reveal: true, spacing: 0.04, shadow: 0.08, entry: 'none', scale: 1.35, lh: 1.0, hi: '#ffcc33', hi2: '#ff5a36' },
-  marker:    { name: 'Marker',      font: '400 {s}px "Permanent Marker", sans-serif', per: 3, upper: false, stroke: 0.14, underline: true, entry: 'pop', activeScale: 0.08, hi: '#ffe14d', hi2: '#ff4d6d' },
-  clean:     { name: 'Clean',       font: '700 {s}px Figtree, sans-serif', per: 7, upper: false, pill: 'rgba(0,0,0,.62)', activeColor: true, entry: 'fade', scale: 0.78, lh: 1.3, hi: '#ffe14d', hi2: '#7dffb2' },
+  cyanpop:   { name: 'Cyan Pop (VeloClip)', font: '900 {s}px Montserrat, Inter, sans-serif', per: 3, upper: true, stroke: 0.2, shadow: 0.06, entry: 'pop', activeColor: true, activeScale: 0.12, altKw: true, hi: '#22D3EE', hi2: '#10B981' },
+  craciun:   { name: 'Roșu Crăciun',        font: '900 {s}px Montserrat, Inter, sans-serif', per: 3, upper: true, stroke: 0.18, entry: 'pop', box: true, boxText: '#FFFFFF', activeScale: 0.1, hi: '#E11D48', hi2: '#F59E0B' },
+  hormozi:   { name: 'Hormozi Bold',        font: '900 {s}px Montserrat, Inter, sans-serif', per: 3, upper: true, stroke: 0.24, shadow: 0.1, entry: 'pop', activeColor: true, activeScale: 0.14, altKw: true, hi: '#FACC15', hi2: '#22C55E' },
+  mrbeast:   { name: 'Punch Viral',         font: '400 {s}px "Bangers", Montserrat, sans-serif', per: 2, upper: true, stroke: 0.26, shadow: 0.1, entry: 'pop', activeColor: true, activeScale: 0.18, tilt: true, kwScale: 0.12, scale: 1.18, hi: '#FF6B00', hi2: '#22D3EE' },
+  toxic:     { name: 'Toxic Green',         font: '900 {s}px "Archivo Black", Inter, sans-serif', per: 3, upper: true, stroke: 0.2, glow: true, activeColor: true, activeScale: 0.12, hi: '#22C55E', hi2: '#A3E635' },
+  iman:      { name: 'Iman Minimal',        font: '600 {s}px Poppins, Inter, sans-serif', per: 5, upper: false, dim: true, activeColor: true, shadow: 0.04, entry: 'fade', scale: 0.84, hi: '#FFFFFF', hi2: '#22D3EE' },
+  hustle:    { name: 'Cobalt Pop',          font: '900 {s}px Montserrat, Inter, sans-serif', per: 3, upper: true, stroke: 0.2, shadow: 0.06, entry: 'pop', activeColor: true, activeScale: 0.1, altKw: true, hi: '#3B82F6', hi2: '#10B981' },
+  bounce:    { name: 'Bounce',              font: '400 {s}px "Luckiest Guy", Montserrat, sans-serif', per: 2, upper: true, stroke: 0.24, shadow: 0.09, entry: 'pop', activeColor: true, activeScale: 0.16, tilt: true, altKw: true, kwScale: 0.1, scale: 1.12, hi: '#10B981', hi2: '#38BDF8' },
+  highlight: { name: 'Highlighter',         font: '400 {s}px "Archivo Black", Inter, sans-serif', per: 3, upper: true, stroke: 0.13, entry: 'pop', box: true, boxText: '#FFFFFF', activeScale: 0.06, hi: '#3B82F6', hi2: '#6366F1' },
+  neon:      { name: 'Neon Viral',          font: '800 {s}px Poppins, Inter, sans-serif', per: 3, upper: false, glow: true, activeColor: true, entry: 'fade', shadow: 0.03, activeScale: 0.06, hi: '#38BDF8', hi2: '#EC4899' },
+  deepdive:  { name: 'Deep Dive',           font: '700 {s}px Poppins, Inter, sans-serif', per: 6, upper: false, lower: true, dim: true, activeColor: true, shadow: 0.05, entry: 'slide', scale: 0.86, lh: 1.22, hi: '#60A5FA', hi2: '#10B981' },
+  karaoke:   { name: 'Karaoke',             font: '800 {s}px Montserrat, Inter, sans-serif', per: 5, upper: false, wipe: true, stroke: 0.16, entry: 'fade', scale: 0.9, hi: '#22D3EE', hi2: '#E11D48' },
+  cinema:    { name: 'Cinema',              font: '400 {s}px "Bebas Neue", Anton, sans-serif', per: 3, upper: true, reveal: true, spacing: 0.04, shadow: 0.08, entry: 'none', scale: 1.35, lh: 1.0, hi: '#F59E0B', hi2: '#22D3EE' },
+  marker:    { name: 'Marker',              font: '400 {s}px "Permanent Marker", Poppins, sans-serif', per: 3, upper: false, stroke: 0.14, underline: true, entry: 'pop', activeScale: 0.08, hi: '#A855F7', hi2: '#F43F5E' },
+  clean:     { name: 'Clean Bold',          font: '800 {s}px Inter, sans-serif', per: 6, upper: false, pill: 'rgba(7,9,15,.78)', activeColor: true, entry: 'fade', scale: 0.8, lh: 1.28, hi: '#22D3EE', hi2: '#10B981' },
 };
 const tplSel = $('tpl');
 tplSel.innerHTML = Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('');
+// Visual top-6 style preview cards synced 2-way with #tpl
+const tplGrid = $('tplVisualGrid');
+const FEATURED_TPLS = ['cyanpop', 'craciun', 'hormozi', 'mrbeast', 'toxic', 'iman'];
+function syncTplCards() {
+  if (!tplGrid) return;
+  tplGrid.querySelectorAll('.tpl-card').forEach((c) => c.classList.toggle('on', c.dataset.tpl === tplSel.value));
+}
+if (tplGrid) {
+  tplGrid.innerHTML = FEATURED_TPLS.map((k) => {
+    const t = TEMPLATES[k];
+    return `<button type="button" class="tpl-card" data-tpl="${k}"><b style="color:${t.hi}">${t.name.split(' (')[0]}</b><small>${t.per} cuv/linie</small></button>`;
+  }).join('');
+  tplGrid.addEventListener('click', (e) => {
+    const b = e.target.closest('.tpl-card');
+    if (!b) return;
+    tplSel.value = b.dataset.tpl;
+    tplSel.dispatchEvent(new Event('change', { bubbles: true }));
+    syncTplCards();
+  });
+  tplSel.addEventListener('change', syncTplCards);
+  syncTplCards();
+}
+// Source tabs (File vs YouTube/Twitch Link)
+const srcTabs = $('srcTabs');
+if (srcTabs && $('zone') && $('linkRow')) {
+  const setSrc = (src) => {
+    srcTabs.querySelectorAll('.src-tab').forEach((b) => {
+      const on = b.dataset.src === src;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $('zone').hidden = src !== 'file';
+    $('linkRow').hidden = src !== 'link';
+  };
+  srcTabs.addEventListener('click', (e) => { const b = e.target.closest('.src-tab'); if (b) setSrc(b.dataset.src); });
+  if ($('deskCallout')) $('deskCallout').hidden = Boolean(DESKTOP()?.links);
+  if ($('deskDlBtn')) $('deskDlBtn').href = DESKTOP_DOWNLOAD_URL;
+  // Auto-load campaign from /app/?c=<id> via /campaigns.json
+  const campId = new URLSearchParams(window.location.search).get('c');
+  if (campId && $('activeCampBanner')) {
+    fetch('/campaigns.json').then((r) => (r.ok ? r.json() : null)).then((data) => {
+      const camp = (data?.campaigns || []).find((x) => x.id === campId);
+      if (!camp) return;
+      $('activeCampBanner').hidden = false;
+      $('activeCampTitle').textContent = `${camp.platform} · ${camp.title}`;
+      $('activeCampMeta').textContent = `${camp.cpm} · ${camp.durationLabel} · ${camp.aspect} · Cod auto: ${camp.code} — ${camp.rule}`;
+      if ($('activeCampMat')) $('activeCampMat').href = camp.materialsUrl || '/#campanii';
+      if ($('len') && camp.duration) { $('len').value = camp.duration; $('len').dispatchEvent(new Event('change', { bubbles: true })); }
+      if ($('aspect') && camp.aspect) { $('aspect').value = camp.aspect; $('aspect').dispatchEvent(new Event('change', { bubbles: true })); }
+      if ($('eCampCode') && camp.code) { $('eCampCode').value = camp.code; $('eCampCode').dispatchEvent(new Event('input', { bubbles: true })); }
+      $('activeCampClear')?.addEventListener('click', () => { $('activeCampBanner').hidden = true; history.replaceState(null, '', '/app/'); });
+    }).catch(() => {});
+  }
+  try {
+    const pendingUrl = sessionStorage.getItem('velocip_pending_url');
+    if (pendingUrl && $('linkUrl')) { $('linkUrl').value = pendingUrl; sessionStorage.removeItem('velocip_pending_url'); setSrc('link'); }
+  } catch {}
+}
+// One-click quick presets
+const qpWrap = $('quickPresets');
+const QUICK_PRESETS = {
+  tiktok:  { len: '30-60', aspect: '9:16', tpl: 'cyanpop', genre: 'auto' },
+  shorts:  { len: '15-30', aspect: '9:16', tpl: 'hormozi', genre: 'Talking head' },
+  podcast: { len: '60-90', aspect: '9:16', tpl: 'iman',    genre: 'Podcast' },
+  craciun: { len: '15-30', aspect: '9:16', tpl: 'craciun', genre: 'Sales / webinar' },
+};
+if (qpWrap) {
+  qpWrap.addEventListener('click', (e) => {
+    const b = e.target.closest('.qp-btn');
+    const p = b && QUICK_PRESETS[b.dataset.qp];
+    if (!p) return;
+    qpWrap.querySelectorAll('.qp-btn').forEach((x) => x.classList.toggle('on', x === b));
+    if ($('len')) { $('len').value = p.len; $('len').dispatchEvent(new Event('change', { bubbles: true })); }
+    if ($('aspect')) { $('aspect').value = p.aspect; $('aspect').dispatchEvent(new Event('change', { bubbles: true })); }
+    if ($('genre')) { $('genre').value = p.genre; $('genre').dispatchEvent(new Event('change', { bubbles: true })); }
+    tplSel.value = p.tpl; tplSel.dispatchEvent(new Event('change', { bubbles: true })); syncTplCards();
+  });
+}
 
 /* ---------- helpers ---------- */
 const fmt = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), x = Math.floor(s % 60); return `${m}:${String(x).padStart(2, '0')}`; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-const FILLER = /^(um+|uh+|uhm+|erm+|ah+|hmm+|mm+)[.,!?]*$/i;
-const scoreColor = (v) => v >= 85 ? '#12b76a' : v >= 70 ? '#7fd858' : v >= 55 ? '#f5b83d' : '#f07a4f';
+const FILLER = /^(um+|uh+|uhm+|erm+|ah+|hmm+|mm+|ă+|î+|ăă+|îî+|păi|măi|gen|deci|adică|basically|actually)[.,!?]*$/iu;
+const scoreColor = (v) => v >= 85 ? '#10B981' : v >= 70 ? '#3B82F6' : v >= 55 ? '#F59E0B' : '#F43F5E';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* ---------- Claude availability ---------- */
+/* ---------- AI provider availability (BYOK / Offline) ---------- */
 let sampleFn = null, downloads = null;
-// Standalone mode (GitHub Pages, desktop app, local server): no Claude artifact runtime, so AI runs on the
-// viewer's own API key (free Groq/Gemini tiers work) and files save through a normal browser download.
-const STANDALONE = !window.claude;
+const STANDALONE = true;
 const AI_PROVIDERS = {
-  off:        { name: 'Off — offline scoring' },
+  off:        { name: 'Off — scorare 100% locală' },
   groq:       { name: 'Groq (free tier)', base: 'https://api.groq.com/openai/v1', keyUrl: 'https://console.groq.com/keys', pick: /llama-3\.3-70b|llama.*70b|gpt-oss-120b|qwen|llama/i },
   gemini:     { name: 'Google Gemini (free tier)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', keyUrl: 'https://aistudio.google.com/apikey', pick: /gemini-.*flash/i },
   anthropic:  { name: 'Claude API (Anthropic)', base: 'https://api.anthropic.com/v1', keyUrl: 'https://console.anthropic.com/settings/keys', pick: /sonnet|haiku/i },
   openai:     { name: 'OpenAI', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys', pick: /gpt-.*mini|gpt-4o/i },
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys', pick: /free/i },
 };
-function aiCfg() { try { return JSON.parse(localStorage.getItem('clipmint-ai') || 'null') || { provider: 'off' }; } catch { return { provider: 'off' }; } }
+function aiCfg() { try { return JSON.parse(localStorage.getItem('velocip-ai') || localStorage.getItem('clipmint-ai') || 'null') || { provider: 'off' }; } catch { return { provider: 'off' }; } }
 function aiHeaders(c) {
   if (c.provider === 'anthropic') return { 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' };
   return { Authorization: 'Bearer ' + c.key, 'content-type': 'application/json' };
@@ -80,50 +166,45 @@ function makeSample(c) {
 }
 function setBadge() {
   const c = aiCfg();
-  $('aiBadge').textContent = !STANDALONE ? (sampleFn ? 'Claude connected' : 'Offline scoring') : sampleFn ? `AI: ${AI_PROVIDERS[c.provider].name.split(' (')[0]}` : 'Offline scoring · add AI';
+  const provName = AI_PROVIDERS[c.provider]?.name?.split(' (')[0] || 'AI';
+  $('aiBadge').textContent = sampleFn ? `${T('badge_ai_prefix', 'AI: ')}${provName}` : T('badge_offline', 'Mod local · conectează AI');
 }
 function applyAI() { const c = aiCfg(); sampleFn = c.provider !== 'off' && c.key && c.model ? makeSample(c) : null; setBadge(); }
+window.addEventListener('velocip:langchange', () => { setBadge(); if ($('linkNote')) $('linkNote').textContent = DESKTOP()?.links ? T('link_note_desktop') : T('link_note_web'); if (S.current) { renderScore(S.current); renderHookReward(S.current); } if (!$('results').hidden) renderGrid(); });
 (async () => {
-  if (STANDALONE) {
-    applyAI();
-    downloads = { save: async ({ filename, data }) => {
-      const blob = data instanceof Blob ? data : new Blob([data]);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.replace(/\.srt\.txt$/, '.srt');
-      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
-      return { status: 'saved' };
-    } };
-    return;
-  }
-  try { sampleFn = await window.claude?.use?.('sample'); } catch {}
-  setBadge();
-  try { downloads = await window.claude?.use?.('downloads'); } catch {}
+  applyAI();
+  downloads = { save: async ({ filename, data }) => {
+    const blob = data instanceof Blob ? data : new Blob([data]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.replace(/\.srt\.txt$/, '.srt');
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+    return { status: 'saved' };
+  } };
 })();
-/* AI settings dialog (standalone builds) */
+/* AI settings dialog */
 {
   const m = $('aiModal'), prov = $('aiProv'), key = $('aiKey'), model = $('aiModel'), note = $('aiNote'), link = $('aiLink');
   prov.innerHTML = Object.entries(AI_PROVIDERS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-  const show = () => { const p = prov.value; $('aiKeyRow').hidden = p === 'off'; link.hidden = p === 'off'; if (AI_PROVIDERS[p].keyUrl) { link.href = AI_PROVIDERS[p].keyUrl; link.textContent = 'Get a ' + AI_PROVIDERS[p].name.split(' (')[0] + ' key'; } };
+  const show = () => { const p = prov.value; $('aiKeyRow').hidden = p === 'off'; link.hidden = p === 'off'; if (AI_PROVIDERS[p].keyUrl) { link.href = AI_PROVIDERS[p].keyUrl; link.textContent = 'Obține cheie ' + AI_PROVIDERS[p].name.split(' (')[0]; } };
   $('aiBadge').addEventListener('click', () => {
-    if (!STANDALONE) { window.CM?.toast(sampleFn ? 'Using Claude through this artifact' : 'Claude is not available in this view', sampleFn ? 'ok' : 'err'); return; }
     const c = aiCfg(); prov.value = c.provider; key.value = c.key || ''; model.innerHTML = c.model ? `<option>${c.model.replace(/[<>&"]/g, '')}</option>` : ''; note.textContent = ''; show(); m.hidden = false;
   });
   prov.addEventListener('change', () => { model.innerHTML = ''; show(); });
   $('aiTest').onclick = async () => {
-    const c = { provider: prov.value, key: key.value.trim() }; if (!c.key) { note.textContent = 'Paste a key first.'; return; }
-    note.textContent = 'Connecting…';
+    const c = { provider: prov.value, key: key.value.trim() }; if (!c.key) { note.textContent = 'Lipește mai întâi o cheie API.'; return; }
+    note.textContent = 'Se conectează…';
     try {
       const list = await aiModels(c);
-      if (!list.length) throw new Error('No models returned');
+      if (!list.length) throw new Error('Niciun model disponibil');
       const best = list.find((x) => AI_PROVIDERS[c.provider].pick.test(x)) || list[0];
       model.innerHTML = list.map((x) => `<option${x === best ? ' selected' : ''}>${x.replace(/[<>&"]/g, '')}</option>`).join('');
-      note.textContent = `Connected · ${list.length} models. Pick one, then Save.`;
-    } catch (e) { note.textContent = e.message || 'Could not connect'; }
+      note.textContent = `Conectat · ${list.length} modele. Alege modelul și apasă Salvează.`;
+    } catch (e) { note.textContent = e.message || 'Nu m-am putut conecta'; }
   };
   $('aiSave').onclick = () => {
     const c = { provider: prov.value, key: key.value.trim(), model: model.value };
-    if (c.provider !== 'off' && (!c.key || !c.model)) { note.textContent = 'Connect first so a model is chosen.'; return; }
-    try { localStorage.setItem('clipmint-ai', JSON.stringify(c)); } catch {}
-    applyAI(); m.hidden = true; window.CM?.toast(c.provider === 'off' ? 'AI off — offline scoring' : 'AI connected');
+    if (c.provider !== 'off' && (!c.key || !c.model)) { note.textContent = 'Apasă Conectează mai întâi ca să selectezi modelul.'; return; }
+    try { localStorage.setItem('velocip-ai', JSON.stringify(c)); } catch {}
+    applyAI(); m.hidden = true; window.CM?.toast(c.provider === 'off' ? 'AI oprit — scorare locală' : 'AI conectat cu succes');
   };
   $('aiClose').onclick = () => m.hidden = true;
 }
@@ -136,14 +217,13 @@ $('file').onchange = (e) => e.target.files[0] && pickFile(e.target.files[0]);
 
 /* ---------- paste a link (desktop app: downloads with yt-dlp on this computer) ---------- */
 (() => {
-  const D = window.clipmintDesktop, row = $('linkRow'); if (!row) return;
+  const D = DESKTOP(), row = $('linkRow'); if (!row) return;
   const msg = $('linkMsg'), txt = $('linkTxt'), bar = $('linkBar');
   const show = (t, p, err) => { msg.hidden = false; msg.classList.toggle('err', !!err); txt.textContent = t; if (p != null) bar.style.width = Math.round(p * 100) + '%'; $('linkCancel').hidden = !!err || p === 1; };
   if (!D || !D.links) {
     row.classList.add('off');
-    $('linkNote').innerHTML = '';
-    $('linkNote').append('Pasting links works in the ', Object.assign(el('a', '', 'Clipmint desktop app'), { href: 'https://github.com/bennettc1213/clipmint-app#get-clipmint', target: '_blank', rel: 'noopener' }), '. Here, drop the video file instead.');
-    $('linkGo').onclick = () => show('Links need the desktop app (browsers can’t download from YouTube or Twitch). Drop the video file here instead.', 0, true);
+    $('linkNote').textContent = T('link_note_web');
+    $('linkGo').onclick = () => show(T('link_note_web'), 0, true);
     return;
   }
   let busy = false;
@@ -212,12 +292,12 @@ function spread(text, s, e) {
 }
 
 /* ---------- progress UI ---------- */
-const STAGES = [['audio', 'Extract audio'], ['model', 'Load speech model'], ['asr', 'Transcribe'], ['ai', 'Find viral moments'], ['thumbs', 'Build previews']];
+const STAGES = [['audio', 'stage_audio'], ['model', 'stage_model'], ['asr', 'stage_asr'], ['ai', 'stage_ai'], ['thumbs', 'stage_thumbs']];
 function initStages(skipAsr) {
   $('stages').innerHTML = '';
-  for (const [k, n] of STAGES) {
+  for (const [k, nKey] of STAGES) {
     const d = el('div', 'stage'); d.id = 'st-' + k;
-    d.append(el('span', 'dot'), el('span', '', n), el('em', '', skipAsr && (k === 'model' || k === 'asr' || k === 'audio') ? 'skipped' : ''));
+    d.append(el('span', 'dot'), el('span', '', T(nKey, nKey)), el('em', '', skipAsr && (k === 'model' || k === 'asr' || k === 'audio') ? 'skipped' : ''));
     if (k === 'asr') { const b = el('div', 'bar'); b.append(el('i')); d.append(b); }
     $('stages').append(d);
   }
@@ -291,11 +371,11 @@ async function run() {
     }
     S.words = [];
     S.segments.forEach((sg, si) => sg.words.forEach((w) => S.words.push({ ...w, si, id: S.words.length })));
-    if (!S.words.length) throw new Error('No speech was found in this video. Clipmint needs spoken audio to pick moments.');
-    stage('ai', 'on', sampleFn ? 'Claude is reading the transcript…' : 'scoring locally');
+    if (!S.words.length) throw new Error('Nu a fost detectată vorbire în acest video. VeloClip are nevoie de voce pentru a extrage clipuri.');
+    stage('ai', 'on', sampleFn ? 'AI analizează transcrierea…' : 'scorare locală 0–99');
     let clips = null;
     if (sampleFn) {
-      try { clips = await aiClips(); } catch (err) { console.warn(err); stage('ai', 'on', 'Claude unavailable, scoring locally'); }
+      try { clips = await aiClips(); } catch (err) { console.warn(err); stage('ai', 'on', 'AI indisponibil — scorare locală'); }
     }
     if (!clips || !clips.length) clips = localClips();
     if (!clips.length) clips = localClips([Math.min(8, S.duration * 0.3), Math.max(15, Math.min(90, S.duration))]);
@@ -466,60 +546,95 @@ function snap(s, e) {
   return [Math.max(0, a - 0.05), Math.min(S.duration || b + 0.2, b + 0.25)];
 }
 
-/* ---------- clip selection: local fallback ---------- */
-const HOOK_WORDS = /\b(secret|mistake|never|always|truth|why|how|stop|biggest|worst|best|crazy|insane|million|money|nobody|everyone|wrong|actually|literally|imagine|story|problem|hack|lesson|learned|realized|important|here's|this is|you need|don't)\b/gi;
+/* ---------- clip selection: local fallback (RO + EN) ---------- */
+const HOOK_WORDS = /\b(secret|secretul|mistake|mistakes|greșeală|greșeala|greșeli|never|niciodată|always|mereu|întotdeauna|truth|adevărul|adevăr|why|de ce|how|cum|stop|oprește|biggest|worst|best|cel mai|cea mai|crazy|insane|incredibil|șocant|million|milion|milioane|money|bani|euro|lei|profit|venit|nobody|nimeni|everyone|toată lumea|wrong|greșit|actually|de fapt|literally|literalmente|imagine|imaginează|story|poveste|problem|problemă|hack|truc|strategie|lesson|lecție|learned|realized|important|gratuit|gratis|viral|campanie|atenție|începe|pierzi|câștigi|dovadă|rezultat|rezultate|simplu|rapid|exact|listen|watch|wait|proof|result|results|free|banned|exposed|here's|this is|you need|don't|nu face|uite cum)\b/giu;
+const TENSION_WORDS = /\b(dar|însă|problema|problemă|greșeală|greșeala|pierdut|pierzi|frică|greu|blocat|eșec|capcană|nimeni nu|până când|deodată|șoc|but|however|problem|mistake|failed|lost|stuck|trap|scared|hard|until|suddenly|risk|danger)\b/giu;
+const PAYOFF_WORDS = /\b(soluția|soluție|rezultatul|rezultat|concluzia|deci|astfel|secretul e|așa am|înseamnă|câștigi|funcționează|dovadă|simplu|exact|solution|result|conclusion|that's why|finally|here's how|works|proof|fixed|won|learned)\b/giu;
+function detectEmotion(txt) {
+  const isEn = window.VC_I18N?.lang?.() === 'en';
+  const rules = [
+    { re: /\b(șocant|incredibil|nebunesc|crazy|insane|exposed|banned|nimeni nu|nobody)\b/giu, ro: 'Șoc & Surpriză', en: 'Shock & Surprise' },
+    { re: /\b(greșeală|greșeli|pierzi|atenție|stop|nu face|capcană|mistake|wrong|never|risk|danger)\b/giu, ro: 'Urgență & Frică', en: 'Urgency & Fear' },
+    { re: /\b(bani|euro|lei|profit|rezultat|rezultate|succes|milion|câștigi|money|revenue|win|grow)\b/giu, ro: 'Ambiție & Câștig', en: 'Ambition & Reward' },
+    { re: /\b(amuzant|râs|glumă|funny|laugh|lol|hilarious)\b/giu, ro: 'Umor & Energie', en: 'Humor & Energy' },
+    { re: /\b(secret|secretul|de ce|cum|adevărul|why|how|truth|imagine)\b|\?/giu, ro: 'Curiozitate', en: 'Curiosity' },
+  ];
+  let best = { count: 0, label: isEn ? 'Curiosity' : 'Curiozitate' };
+  for (const r of rules) {
+    const n = (txt.match(r.re) || []).length;
+    if (n > best.count) best = { count: n, label: isEn ? r.en : r.ro };
+  }
+  return best.label;
+}
 function localClips(range) {
   const [lo, hi] = range || lengthRange(), n = wantedCount(), segs = S.segments, cand = [];
+  const isEn = window.VC_I18N?.lang?.() === 'en';
   for (let i = 0; i < segs.length; i++) {
     let j = i, txt = '';
     while (j < segs.length && segs[j].e - segs[i].s < hi) { txt += ' ' + segs[j].text; if (segs[j].e - segs[i].s >= lo && /[.!?]$/.test(segs[j].text)) break; j++; }
     j = Math.min(j, segs.length - 1);
     const dur = segs[j].e - segs[i].s; if (dur < lo * 0.7) continue;
-    const first = segs[i].text;
-    const hook = clamp(45 + (first.match(HOOK_WORDS) || []).length * 12 + (/\?/.test(first) ? 12 : 0) + (/\d/.test(first) ? 8 : 0), 0, 99);
+    const span = segs.slice(i, j + 1);
+    const len = span.length;
+    const hookTxt = span[0].text;
+    const ctxTxt = span.slice(1, Math.max(2, Math.floor(len * 0.45))).map((s) => s.text).join(' ');
+    const tensTxt = span.slice(Math.floor(len * 0.4), Math.max(2, Math.floor(len * 0.82))).map((s) => s.text).join(' ');
+    const payTxt = span.slice(Math.max(0, Math.floor(len * 0.75))).map((s) => s.text).join(' ');
+    const hook = clamp(48 + (hookTxt.match(HOOK_WORDS) || []).length * 12 + (/\?/.test(hookTxt) ? 12 : 0) + (/\d/.test(hookTxt) ? 8 : 0) + (/\b(you|tu|tău|voi)\b/iu.test(hookTxt) ? 7 : 0), 0, 99);
     const words = txt.split(/\s+/).length, wps = words / dur;
-    const flow = clamp(40 + Math.min(45, wps * 16) - (txt.match(/\b(um|uh)\b/gi) || []).length * 4, 0, 99);
-    const value = clamp(45 + (txt.match(HOOK_WORDS) || []).length * 5 + (txt.match(/\d+/g) || []).length * 3, 0, 99);
-    const trend = clamp(50 + (/\byou\b/i.test(first) ? 12 : 0) + (dur < 45 ? 10 : 0), 0, 99);
-    const score = Math.round(hook * .35 + value * .3 + flow * .2 + trend * .15);
-    cand.push({ start: segs[i].s, end: segs[j].e + 0.2, score, sub: { Hook: hook, Flow: Math.round(flow), Value: value, Trend: trend }, first });
+    const context = clamp(46 + Math.min(34, wps * 12) + (ctxTxt.length > 35 ? 12 : 0) - (ctxTxt.match(/\b(um|uh|ăă+|îî+|păi)\b/giu) || []).length * 4, 0, 99);
+    const tensiune = clamp(44 + (tensTxt.match(TENSION_WORDS) || []).length * 11 + (tensTxt.match(HOOK_WORDS) || []).length * 4 + (/\?/.test(tensTxt) ? 6 : 0), 0, 99);
+    const rasplata = clamp(48 + (payTxt.match(PAYOFF_WORDS) || []).length * 12 + (/[.!]$/.test(span[len - 1].text.trim()) ? 14 : 0) + (/\d/.test(payTxt) ? 6 : 0), 0, 99);
+    const score = Math.round(hook * 0.34 + tensiune * 0.26 + rasplata * 0.24 + context * 0.16);
+    const emotion = detectEmotion(txt);
+    const sub = isEn
+      ? { Hook: hook, Context: Math.round(context), Tension: Math.round(tensiune), Payoff: Math.round(rasplata) }
+      : { Hook: hook, Context: Math.round(context), Tensiune: Math.round(tensiune), 'Răsplată': Math.round(rasplata) };
+    cand.push({ start: segs[i].s, end: segs[j].e + 0.2, score, sub, emotion, first: hookTxt });
   }
   cand.sort((a, b) => b.score - a.score);
   const out = [], avoid = S.avoid || [];
-  // a candidate counts as 'already shown' when more than half of it was in an earlier clip
   const same = (c, [a, b]) => Math.max(0, Math.min(c.end, b) - Math.max(c.start, a)) > 0.5 * Math.min(c.end - c.start, b - a);
   const fresh = avoid.length ? cand.filter((c) => !avoid.some((r) => same(c, r))) : cand;
-  for (const c of avoid.length ? [...fresh, ...cand.filter((x) => !fresh.includes(x))] : cand) { // new moments first, then the best of the rest
+  for (const c of avoid.length ? [...fresh, ...cand.filter((x) => !fresh.includes(x))] : cand) {
     if (out.length >= n) break;
     if (out.some((o) => c.start < o.end && c.end > o.start)) continue;
     const t = c.first.split(/\s+/).slice(0, 7).join(' ').replace(/[,.;:]$/, '');
-    out.push({ ...c, title: t, hookText: t, why: 'Picked locally from hook words, pacing and payoff density.', caption: c.first, tags: ['#shorts', '#podcast', '#viral'] });
+    const why = isEn
+      ? `Emotion: ${c.emotion} · Story arc: Hook → Context → Tension → Final Payoff.`
+      : `Emoție dominantă: ${c.emotion} · Structură: Hook → Context → Tensiune → Răsplată finală.`;
+    out.push({ ...c, title: t, hookText: t, why, caption: c.first, tags: ['#shorts', '#tiktokromania', '#viral'] });
   }
   return out;
 }
 
-const EMOJI = { money: '💰', cash: '💵', revenue: '💰', rich: '🤑', price: '🏷️', prices: '🏷️', pricing: '🏷️', fire: '🔥', hot: '🔥', secret: '🤫', mistake: '❌', mistakes: '❌', wrong: '❌', never: '🚫', stop: '🛑', truth: '💯', time: '⏰', year: '📅', years: '📅', grow: '📈', growth: '📈', doubled: '📈', double: '📈', win: '🏆', best: '🏆', love: '❤️', brain: '🧠', idea: '💡', think: '🤔', why: '🤔', crazy: '🤯', insane: '🤯', life: '✨', change: '🔄', work: '💼', business: '💼', company: '🏢', team: '👥', hire: '🤝', assistant: '🤝', people: '👥', start: '🚀', launch: '🚀', fast: '⚡', lesson: '📚', learn: '📚', phone: '📱', inbox: '📥', calendar: '📅', goal: '🎯', focus: '🎯', happy: '😄', funny: '😂', sad: '😢', scared: '😱', health: '💪', strong: '💪' };
-const HOOK_ONE = new RegExp(HOOK_WORDS.source, 'i');
+const EMOJI = {
+  money: '💰', cash: '💵', revenue: '💰', rich: '🤑', price: '🏷️', prices: '🏷️', pricing: '🏷️', fire: '🔥', hot: '🔥', secret: '🤫', mistake: '❌', mistakes: '❌', wrong: '❌', never: '🚫', stop: '🛑', truth: '💯', time: '⏰', year: '📅', years: '📅', grow: '📈', growth: '📈', doubled: '📈', double: '📈', win: '🏆', best: '🏆', love: '❤️', brain: '🧠', idea: '💡', think: '🤔', why: '🤔', crazy: '🤯', insane: '🤯', life: '✨', change: '🔄', work: '💼', business: '💼', company: '🏢', team: '👥', hire: '🤝', assistant: '🤝', people: '👥', start: '🚀', launch: '🚀', fast: '⚡', lesson: '📚', learn: '📚', phone: '📱', inbox: '📥', calendar: '📅', goal: '🎯', focus: '🎯', happy: '😄', funny: '😂', sad: '😢', scared: '😱', health: '💪', strong: '💪',
+  // Romanian emoji vocabulary
+  bani: '💰', banii: '💰', euro: '💶', lei: '💵', profit: '📈', venit: '💰', preț: '🏷️', pret: '🏷️', secretul: '🤫', greșeală: '❌', greșeala: '❌', greșeli: '❌', greșit: '❌', niciodată: '🚫', oprește: '🛑', adevărul: '💯', adevăr: '💯', timp: '⏰', timpul: '⏰', creștere: '📈', câștig: '🏆', câștigi: '🏆', succes: '🏆', idee: '💡', viral: '🔥', foc: '🔥', atenție: '⚠️', șocant: '🤯', incredibil: '🤯', începe: '🚀', rapid: '⚡', lecție: '📚', învață: '📚', telefon: '📱', obiectiv: '🎯', puternic: '💪', afacere: '💼', echipă: '👥', oameni: '👥', viață: '✨', schimbare: '🔄', campanie: '🎯', gratis: '🎁', gratuit: '🎁',
+};
+const HOOK_ONE = new RegExp(HOOK_WORDS.source, 'iu');
 function autoStyle(c) {
   if (c.kw && c.kw.length) return;
   const ws = S.words.filter((w) => w.s >= c.start && w.e <= c.end).map((w) => w.w);
   const kws = new Set(), emo = [];
   for (const w of ws) {
-    const n = w.toLowerCase().replace(/[^a-z0-9']/g, '');
+    const n = w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
     if (!n) continue;
     if (HOOK_ONE.test(n) || /^\d/.test(n) || (n.length >= 9)) kws.add(n);
     if (EMOJI[n] && emo.length < 4 && !emo.some((e) => e.word === n)) emo.push({ word: n, emoji: EMOJI[n] });
   }
   c.kw = [...kws].slice(0, 10); c.emo = emo;
 }
-function loadBrand() { try { return JSON.parse(localStorage.getItem('clipmint-brand') || 'null'); } catch { return null; } }
+function loadBrand() { try { return JSON.parse(localStorage.getItem('velocip-brand') || localStorage.getItem('clipmint-brand') || 'null'); } catch { return null; } }
 function finishClip(c, i) {
   autoStyle(c);
-  const T = TEMPLATES[tplSel.value];
-  const o = { tpl: tplSel.value, hi: T.hi, hi2: T.hi2, fg: '#ffffff', pos: 70, size: 100, filler: true, upper: T.upper, hook: true, prog: true,
+  const Tpl = TEMPLATES[tplSel.value];
+  const o = { tpl: tplSel.value, hi: Tpl.hi, hi2: Tpl.hi2, fg: '#ffffff', pos: 70, size: 100, filler: true, upper: Tpl.upper, hook: true, prog: true,
     keywords: true, emojis: true, cutPauses: true, sfxLevel: 'subtle', zoomStyle: 'smart',
     aspect: $('aspect').value, layout: 'auto', trackMode: 'face', zoom: 100, manualX: 0.5,
-    logoId: '', logoPos: 'tr', logoSize: 14, logoOp: 90, cta: 'Follow for more', ctaOn: false, enhance: true, music: false, musicVol: 22,
+    campCode: '', campPos: 'tl', campPreset: S.cpmPreset || 'farmos',
+    logoId: '', logoPos: 'tr', logoSize: 14, logoOp: 90, cta: 'Urmărește pentru mai mult', ctaOn: false, enhance: true, music: false, musicVol: 22,
     look: 'none', bri: 100, con: 100, sat: 100, vig: 0, grain: 0, bars: false, trans: 'zoom' };
   const brand = loadBrand();
   if (brand && brand.tpl in TEMPLATES) Object.assign(o, brand, { aspect: $('aspect').value });
@@ -531,8 +646,8 @@ function finishClip(c, i) {
 function showResults() {
   $('work').hidden = true; $('results').hidden = false; $('newBtn').hidden = false;
   const avg = S.clips.reduce((a, c) => a + c.score, 0) / Math.max(1, S.clips.length);
-  $('rTitle').textContent = `${S.clips.length} clip${S.clips.length === 1 ? '' : 's'} from ${S.file.name.replace(/\.[^.]+$/, '')}`;
-  $('rSub').textContent = `Source ${fmt(S.duration)} · average virality ${avg.toFixed(0)} · ${sampleFn ? 'picked and scored by Claude' : 'scored locally'}`;
+  $('rTitle').textContent = `${S.clips.length} clip${S.clips.length === 1 ? '' : 'uri'} · ${S.file.name.replace(/\.[^.]+$/, '')}`;
+  $('rSub').textContent = `Sursă ${fmt(S.duration)} · scor viralitate mediu ${avg.toFixed(0)}/99 · ${sampleFn ? 'AI + semnale locale' : 'scorare locală 0–99'}`;
   renderGrid();
 }
 $('sortBy').onchange = renderGrid;
@@ -540,29 +655,50 @@ function renderGrid() {
   const g = $('grid'); g.innerHTML = '';
   const list = [...S.clips].sort((a, b) => $('sortBy').value === 'time' ? a.start - b.start : b.score - a.score);
   list.forEach((c, idx) => {
-    const card = el('article', 'clip spot'); card.dataset.id = c.id; card.style.animationDelay = (idx * 0.06) + 's';
+    const card = el('article', 'clip spot'); card.dataset.id = c.id; card.style.animationDelay = (idx * 0.05) + 's';
     const th = el('div', 'thumb'); th.onclick = () => openEditor(c);
     if (!c.thumb) { c.thumb = document.createElement('canvas'); }
     th.append(c.thumb);
-    const play = el('div', 'play'); const ps = el('span'); ps.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="#0e100f"/></svg>'; play.append(ps); th.append(play);
-    const sc = el('div', 'score'); sc.title = 'Virality score';
+    const play = el('div', 'play'); const ps = el('span'); ps.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="#FFFFFF"/></svg>'; play.append(ps); th.append(play);
+    const hr = computeHookReward(c);
+    const hrb = el('span', 'hr-badge ' + hr.tier, `Hook ${hr.grade} · ${hr.est50k}`);
+    th.append(hrb);
+    const sc = el('div', 'score'); sc.title = T('card_score_tip', 'Scor Viralitate 0–99');
     const R = 21, C = 2 * Math.PI * R;
-    sc.innerHTML = `<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="${R}" fill="#0e100fcc" stroke="#ffffff2a" stroke-width="3"/><circle cx="25" cy="25" r="${R}" fill="none" stroke="${scoreColor(c.score)}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" style="transition:stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1) ${0.2 + idx * 0.06}s"/></svg>`;
+    sc.innerHTML = `<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="${R}" fill="#09090Bdd" stroke="#ffffff26" stroke-width="3"/><circle cx="25" cy="25" r="${R}" fill="none" stroke="${scoreColor(c.score)}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1) ${0.15 + idx * 0.05}s"/></svg>`;
     const num = el('b', '', '0'); sc.append(num);
     requestAnimationFrame(() => requestAnimationFrame(() => { sc.querySelectorAll('circle')[1].style.strokeDashoffset = C * (1 - c.score / 100); }));
-    const t0 = performance.now() + idx * 60; const count = (now) => { const k = Math.min(1, Math.max(0, (now - t0) / 1100)); num.textContent = Math.round(c.score * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(count); }; requestAnimationFrame(count);
+    const t0 = performance.now() + idx * 50; const count = (now) => { const k = Math.min(1, Math.max(0, (now - t0) / 900)); num.textContent = Math.round(c.score * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(count); }; requestAnimationFrame(count);
     th.append(sc, el('span', 'dur', fmt(c.end - c.start)));
     const m = el('div', 'meta');
-    const tk = el('span', 'trk', c.track ? trackLabel(c) : 'Analyzing speakers…'); tk.dataset.trk = c.id;
+    const tk = el('span', 'trk', c.track ? trackLabel(c) : 'Analizez vorbitorii…'); tk.dataset.trk = c.id;
     m.append(el('h3', '', c.title), tk);
     const subs = el('div', 'subs');
-    for (const [k, v] of Object.entries(c.sub)) { const d = el('div', '', k); const b = el('b', '', String(Math.round(v))); const i = el('i'); const u = el('u'); u.style.width = v + '%'; i.append(u); d.prepend(b); d.append(i); subs.append(d); }
+    for (const [k, v] of Object.entries(c.sub)) { const d = el('div', '', k); const b = el('b', '', String(Math.round(v))); const i = el('i'); const u = el('u'); u.style.width = v + '%'; u.style.background = scoreColor(v); i.append(u); d.prepend(b); d.append(i); subs.append(d); }
     m.append(subs, el('p', 'why', c.why));
-    const a = el('div', 'acts'); const eb = el('button', '', 'Edit'); eb.onclick = () => openEditor(c);
-    const xb = el('button', 'go', 'Export'); xb.onclick = () => { openEditor(c); exportClip(); };
-    a.append(eb, xb); m.append(a);
+    const a = el('div', 'acts'); const eb = el('button', '', T('card_edit', 'Editează')); eb.onclick = () => openEditor(c);
+    const xb = el('button', 'go', T('card_export', 'Exportă')); xb.onclick = () => { openEditor(c); exportClip(); };
+    const rb = el('button', 'del-btn', '×');
+    rb.title = (window.VC_I18N?.lang?.() === 'en') ? 'Remove clip' : 'Șterge clipul';
+    rb.setAttribute('aria-label', rb.title);
+    rb.onclick = (e) => { e.stopPropagation(); removeClip(c.id); };
+    a.append(eb, xb, rb); m.append(a);
     card.append(th, m); g.append(card);
   });
+}
+
+function removeClip(id) {
+  const i = S.clips.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  S.clips.splice(i, 1);
+  if (S.current && S.current.id === id) {
+    stopPlay();
+    S.current = S.clips[0] || null;
+    if (S.current && !$('editor').hidden) openEditor(S.current);
+    else if (!S.current && !$('editor').hidden) show('results');
+  }
+  renderGrid();
+  if ($('resCount')) $('resCount').textContent = String(S.clips.length);
 }
 
 /* ---------- seeking helper ---------- */
@@ -889,25 +1025,58 @@ function drawFrame(ctx, v, c, t, W, H, opt = {}) {
     ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(0, H - bh, W, bh);
     ctx.fillStyle = o.hi; ctx.fillRect(0, H - bh, W * p, bh);
   }
+  if (opt.preview && S.safeZone && !S.offline) drawSafeZone(ctx, W, H);
+}
+
+function drawSafeZone(ctx, W, H) {
+  ctx.save();
+  // Dead zones: top status/notch (11%), right social stack (16% wide), bottom caption/audio bar (19%)
+  const topH = H * 0.11, botH = H * 0.19, rightW = W * 0.16;
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+  ctx.fillRect(0, 0, W, topH);
+  ctx.fillRect(0, H - botH, W, botH);
+  ctx.fillRect(W - rightW, H * 0.44, rightW, H - botH - H * 0.44);
+  // Safe area frame
+  ctx.strokeStyle = '#10B981';
+  ctx.lineWidth = Math.max(2, W * 0.004);
+  ctx.setLineDash([W * 0.025, W * 0.015]);
+  ctx.strokeRect(W * 0.04, topH + 4, W - rightW - W * 0.05, H - topH - botH - 8);
+  ctx.setLineDash([]);
+  // Mock right-side engagement circles (Like / Comment / Share)
+  const rx = W - rightW * 0.5, r = W * 0.036;
+  ctx.fillStyle = 'rgba(248,250,252,0.28)';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.arc(rx, H * (0.52 + i * 0.075), r, 0, Math.PI * 2); ctx.fill();
+  }
+  // Safe-zone HUD label
+  const fs = Math.max(11, Math.round(W * 0.026));
+  ctx.font = `700 ${fs}px "JetBrains Mono", monospace`;
+  ctx.fillStyle = '#10B981'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('SAFE ZONE · TIKTOK / REELS / SHORTS', W * 0.055, topH + fs * 0.65);
+  ctx.fillStyle = 'rgba(254,205,211,0.92)';
+  ctx.fillText('UI DEAD ZONE (DESCRIERE / AUDIO)', W * 0.055, H - botH + fs * 0.7);
+  ctx.restore();
 }
 
 function drawHook(ctx, c, dt, W, H) {
   const k = dt > 2.8 ? 1 - easeInOut((dt - 2.8) / 0.4) : 1;
-  const sc = easeOutBack(dt / 0.35) * (0.9 + 0.1 * k);
-  const size = Math.round(W * 0.062);
+  const sc = easeOutBack(dt / 0.35) * (0.92 + 0.08 * k);
+  const size = Math.round(W * 0.058);
   ctx.save();
   ctx.globalAlpha = clamp(dt / 0.12, 0, 1) * k;
-  ctx.font = `400 ${size}px "Archivo Black", Poppins, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `800 ${size}px "Montserrat", "Inter", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const txt = c.hookText.toUpperCase();
-  const lines = wrap(ctx, txt, W * 0.78);
-  const lh = size * 1.18, boxH = lines.length * lh + size * 0.9, y0 = H * 0.13;
+  const lines = wrap(ctx, txt, W * 0.76);
+  const lh = size * 1.18, boxH = lines.length * lh + size * 0.92, y0 = H * 0.125;
   let maxW = 0; lines.forEach((l) => maxW = Math.max(maxW, ctx.measureText(l).width));
-  ctx.translate(W / 2, y0 + boxH / 2); ctx.rotate(-0.025); ctx.scale(sc, sc);
-  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = size * 0.5; ctx.shadowOffsetY = size * 0.15;
-  ctx.fillStyle = '#ffffff'; roundRect(ctx, -maxW / 2 - size * 0.7, -boxH / 2, maxW + size * 1.4, boxH, size * 0.4); ctx.fill();
+  ctx.translate(W / 2, y0 + boxH / 2); ctx.scale(sc, sc);
+  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = size * 0.55; ctx.shadowOffsetY = size * 0.16;
+  ctx.fillStyle = 'rgba(13,17,26,0.94)'; roundRect(ctx, -maxW / 2 - size * 0.68, -boxH / 2, maxW + size * 1.36, boxH, size * 0.34); ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.fillStyle = c.o.hi; roundRect(ctx, -maxW / 2 - size * 0.7, boxH / 2 - size * 0.22, maxW + size * 1.4, size * 0.22, size * 0.1); ctx.fill();
-  ctx.fillStyle = '#0b0b0b'; lines.forEach((l, i) => ctx.fillText(l, 0, -boxH / 2 + size * 0.45 + lh * (i + 0.5)));
+  ctx.strokeStyle = c.o.hi || '#3B82F6'; ctx.lineWidth = Math.max(2, size * 0.075);
+  roundRect(ctx, -maxW / 2 - size * 0.68, -boxH / 2, maxW + size * 1.36, boxH, size * 0.34); ctx.stroke();
+  ctx.fillStyle = c.o.hi || '#3B82F6'; roundRect(ctx, -maxW / 2 - size * 0.68, -boxH / 2, maxW + size * 1.36, size * 0.18, size * 0.08); ctx.fill();
+  ctx.fillStyle = '#F8FAFC'; lines.forEach((l, i) => ctx.fillText(l, 0, -boxH / 2 + size * 0.5 + lh * (i + 0.5)));
   ctx.restore();
 }
 
@@ -1152,6 +1321,7 @@ function syncControls() {
   }
   $('eHi').value = o.hi; $('eHi2').value = o.hi2; $('eFg').value = o.fg; $('ePos').value = o.pos; $('eSize').value = o.size;
   $('eFill').checked = o.filler; $('eUpper').checked = o.upper; $('eHook').checked = o.hook; $('eHookTxt').value = c.hookText; $('eProg').checked = o.prog;
+  if ($('eHookBannerToggle')) $('eHookBannerToggle').checked = o.hook;
   $('eKw').checked = o.keywords; $('eEmo').checked = o.emojis; $('eKwList').value = (c.kw || []).join(', ');
   $('eCut').checked = o.cutPauses; $('eSfx').value = o.sfxLevel; $('eZoomStyle').value = o.zoomStyle;
   $('eAspect').value = o.aspect; $('eLayout').value = o.layout; $('eTrack').value = o.trackMode; $('eZoom').value = o.zoom;
@@ -1220,8 +1390,16 @@ function editCaptionNow() {
   const inp = row.querySelector('input'); setTimeout(() => { inp.focus(); inp.select(); }, 250);
 }
 pv.addEventListener('dblclick', editCaptionNow);
-window.__clipmint = { state: () => S }; // for automated tests
+window.__clipmint = { state: () => S };
+window.__velocip = { state: () => S };
 $('eEditTxt').onclick = editCaptionNow;
+function syncSafeZoneUI() {
+  if ($('eSafeZone')) $('eSafeZone').classList.toggle('on', !!S.safeZone);
+  if ($('eSafeZoneChk')) $('eSafeZoneChk').checked = !!S.safeZone;
+}
+if ($('eSafeZone')) $('eSafeZone').onclick = () => { S.safeZone = !S.safeZone; syncSafeZoneUI(); refresh(); };
+if ($('eSafeZoneChk')) $('eSafeZoneChk').onchange = (e) => { S.safeZone = e.target.checked; syncSafeZoneUI(); refresh(); };
+if ($('eHookBannerToggle')) $('eHookBannerToggle').onchange = (e) => { if (!S.current) return; S.current.o.hook = e.target.checked; $('eHook').checked = e.target.checked; refresh(); };
 function renderPost() {
   const c = S.current;
   $('ePost').textContent = `${c.title}\n\n${c.caption}\n\n${c.tags.join(' ')}`;
@@ -1245,7 +1423,7 @@ bind('eHi', (o, e) => o.hi = e.value); bind('eHi2', (o, e) => o.hi2 = e.value); 
 bind('ePos', (o, e) => o.pos = +e.value); bind('eSize', (o, e) => o.size = +e.value);
 bind('eFill', (o, e) => { o.filler = e.checked; renderLines(); }, 'change');
 bind('eUpper', (o, e) => o.upper = e.checked, 'change');
-bind('eHook', (o, e) => o.hook = e.checked, 'change');
+bind('eHook', (o, e) => { o.hook = e.checked; if ($('eHookBannerToggle')) $('eHookBannerToggle').checked = e.checked; }, 'change');
 bind('eProg', (o, e) => o.prog = e.checked, 'change');
 bind('eKw', (o, e) => o.keywords = e.checked, 'change');
 bind('eEmo', (o, e) => o.emojis = e.checked, 'change');
@@ -1295,13 +1473,13 @@ bind('eTrack', (o, e) => o.trackMode = e.value, 'change');
 bind('eZoom', (o, e) => o.zoom = +e.value);
 
 // brand style: copy this clip's look to every clip, and remember it for next time
-const STYLE_KEYS = ['tpl', 'hi', 'hi2', 'fg', 'pos', 'size', 'filler', 'upper', 'hook', 'prog', 'keywords', 'emojis', 'cutPauses', 'sfxLevel', 'zoomStyle', 'aspect', 'layout', 'camBox', 'camSplit', 'gameX', 'gameZoom', 'logoId', 'logoPos', 'logoSize', 'logoOp', 'cta', 'ctaOn', 'enhance', 'music', 'musicVol', 'look', 'bri', 'con', 'sat', 'vig', 'grain', 'bars', 'trans'];
+const STYLE_KEYS = ['tpl', 'hi', 'hi2', 'fg', 'pos', 'size', 'filler', 'upper', 'hook', 'prog', 'keywords', 'emojis', 'cutPauses', 'sfxLevel', 'zoomStyle', 'aspect', 'layout', 'camBox', 'camSplit', 'gameX', 'gameZoom', 'campCode', 'campPos', 'campPreset', 'logoId', 'logoPos', 'logoSize', 'logoOp', 'cta', 'ctaOn', 'enhance', 'music', 'musicVol', 'look', 'bri', 'con', 'sat', 'vig', 'grain', 'bars', 'trans'];
 $('eApplyAll').onclick = () => {
   const src = S.current.o, pick = Object.fromEntries(STYLE_KEYS.map((k) => [k, src[k]]));
   for (const c of S.clips) { Object.assign(c.o, pick); c._plan = null; }
-  try { localStorage.setItem('clipmint-brand', JSON.stringify(pick)); } catch {}
-  $('eApplyAll').textContent = `Applied to ${S.clips.length} clips · saved as your default`; window.CM?.toast(`Style applied to ${S.clips.length} clips`);
-  setTimeout(() => $('eApplyAll').textContent = 'Apply this style to all clips', 2200);
+  try { localStorage.setItem('velocip-brand', JSON.stringify(pick)); } catch {}
+  $('eApplyAll').textContent = `Aplicat la ${S.clips.length} clipuri · salvat implicit`; window.CM?.toast(`Stil aplicat la ${S.clips.length} clipuri`);
+  setTimeout(() => $('eApplyAll').textContent = T('btn_apply_all', 'Aplică acest stil la toate clipurile'), 2200);
   for (const c of S.clips) drawThumb(c);
 };
 
@@ -1361,7 +1539,9 @@ async function startPlay() {
   const c = S.current; if (!c || S.exporting) return;
   const tok = ++playToken;
   S.playing = true; $('ePlay').textContent = '❚❚'; $('ePlay').setAttribute('aria-label', 'Pause');
+  vP.muted = false; vP.volume = 1;
   ensureAudio(); try { await Promise.race([audioCtx?.resume(), wait(800)]); } catch {}
+  if (audioCtx && audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch {} }
   if (tok !== playToken || !S.playing) return; // paused while starting
   if (vP.currentTime < c.start || vP.currentTime >= c.end - 0.05) await seek(vP, c.start);
   if (tok !== playToken || !S.playing) return;
@@ -1376,7 +1556,7 @@ $('ePlay').onclick = togglePlay;
 // click the video to play/pause (like CapCut); clicking an element on it selects it instead
 pv.tabIndex = 0;
 let pvDown = null;
-pv.addEventListener('pointerdown', (e) => { pvDown = { x: e.clientX, y: e.clientY, t: performance.now() }; if (document.activeElement && document.activeElement !== pv && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) document.activeElement.blur(); pv.focus({ preventScroll: true }); });
+pv.addEventListener('pointerdown', (e) => { ensureAudio(); if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {}); pvDown = { x: e.clientX, y: e.clientY, t: performance.now() }; if (document.activeElement && document.activeElement !== pv && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) document.activeElement.blur(); pv.focus({ preventScroll: true }); });
 pv.addEventListener('click', (e) => {
   if (!pvDown || S.exporting || ovDrag || selOv || S.current?.o.trackMode === 'manual') return;
   const moved = Math.hypot(e.clientX - pvDown.x, e.clientY - pvDown.y);
@@ -1405,12 +1585,19 @@ let lastBlob = null, lastName = '';
 const nextFrame = () => new Promise((r) => vP.requestVideoFrameCallback ? vP.requestVideoFrameCallback(() => r()) : requestAnimationFrame(() => r()));
 async function exportClip(batch) {
   const c = S.current; if (!c || S.exporting) return null;
-  stopPlay();
-  if (await hqSupported(c)) {
-    try { const r = await exportHQ(c, batch); if (r && r.aborted) return null; if (r) return r; }
-    catch (e) { console.warn('[clipmint] frame-perfect export failed, using real-time export:', e); S.exporting = false; S.offline = false; }
+  if (!batch && window.VC_LICENSE && !window.VC_LICENSE.canExport()) {
+    window.VC_LICENSE.openModal(window.VC_LICENSE.tier() === 'starter' ? 'starter_limit' : 'limit');
+    return null;
   }
-  return exportRealtime(c, batch);
+  stopPlay();
+  let res = null;
+  if (await hqSupported(c)) {
+    try { const r = await exportHQ(c, batch); if (r && r.aborted) return null; if (r) res = r; }
+    catch (e) { console.warn('[velocip] frame-perfect export failed, using real-time export:', e); S.exporting = false; S.offline = false; }
+  }
+  if (!res) res = await exportRealtime(c, batch);
+  if (res && !batch && window.VC_LICENSE) window.VC_LICENSE.recordExport();
+  return res;
 }
 async function exportRealtime(c, batch) {
   if (!window.MediaRecorder || !pv.captureStream) { alertBox('Export needs a recent Chrome, Edge or Safari.'); return; }
@@ -1418,7 +1605,7 @@ async function exportRealtime(c, batch) {
   $('eExport').disabled = true; $('eBack').disabled = true;
   $('eExp').hidden = false; $('eOut').hidden = true;
   const rc = document.createElement('canvas');
-  [rc.width, rc.height] = c.o.aspect === '9:16' ? [1080, 1920] : c.o.aspect === '1:1' ? [1080, 1080] : [1920, 1080];
+  [rc.width, rc.height] = exportSize(c);
   const rctx = rc.getContext('2d');
   ensureAudio(); try { await Promise.race([audioCtx?.resume(), wait(1500)]); } catch {}
   const stream = rc.captureStream(30);
@@ -1492,7 +1679,11 @@ async function exportRealtime(c, batch) {
    Audio: one real-time pass through the same audio graph (voice, speed, cuts, music, sound effects), recorded,
    then encoded and muxed into the same MP4. */
 const HQ = { fps: 30, bitrate: 10_000_000 };
-function exportSize(c) { return c.o.aspect === '9:16' ? [1080, 1920] : c.o.aspect === '1:1' ? [1080, 1080] : [1920, 1080]; }
+function exportSize(c) {
+  const hd = !window.VC_LICENSE || window.VC_LICENSE.isPaid();
+  if (hd) return c.o.aspect === '9:16' ? [1080, 1920] : c.o.aspect === '1:1' ? [1080, 1080] : [1920, 1080];
+  return c.o.aspect === '9:16' ? [720, 1280] : c.o.aspect === '1:1' ? [720, 720] : [1280, 720];
+}
 async function hqVideoConfig(c) {
   if (!window.VideoEncoder || !window.Mp4Muxer || !window.AudioEncoder) return null;
   const [w, h] = exportSize(c);
@@ -1509,7 +1700,7 @@ async function hqAudioConfig() {
   return null;
 }
 async function hqSupported(c) {
-  if (localStorage.getItem('clipmint-realtime-export') === '1') return false;
+  if (localStorage.getItem('velocip-realtime-export') === '1' || localStorage.getItem('clipmint-realtime-export') === '1') return false;
   ensureAudio();
   return !!((await hqVideoConfig(c)) && (await hqAudioConfig()) && window.MediaRecorder && audioDest);
 }
@@ -1572,12 +1763,12 @@ async function exportHQ(c, batch) {
   const rctx = rc.getContext('2d', { alpha: false });
   S.offline = true;
   const fd = 1e6 / HQ.fps;
-  let reader = null; try { reader = window.FrameReader ? await FrameReader.open(S.file) : null; } catch (e) { console.warn('[clipmint] frame reader unavailable:', e); }
+  let reader = null; try { reader = window.FrameReader ? await FrameReader.open(S.file) : null; } catch (e) { console.warn('[velocip] frame reader unavailable:', e); }
   for (let i = 0; i < total; i++) {
     if (encErr) throw encErr;
     const tOut = i / HQ.fps, tSrc = Math.min(outToSrc(c, tOut), c.end - 0.001);
     let src = vX;
-    if (reader) { try { src = (await reader.frameAt(tSrc)) || vX; } catch (e) { console.warn('[clipmint] frame reader failed, seeking instead:', e); reader.close(); reader = null; } }
+    if (reader) { try { src = (await reader.frameAt(tSrc)) || vX; } catch (e) { console.warn('[velocip] frame reader failed, seeking instead:', e); reader.close(); reader = null; } }
     if (src === vX && Math.abs(vX.currentTime - tSrc) > 0.5 / HQ.fps) await seek(vX, tSrc);
     // b-roll videos follow exactly too
     for (const ov of c.ov || []) if (ov.type === 'broll' && tSrc >= ov.t0 && tSrc <= ov.t1) { const m = S.media[ov.mediaId]; if (m && m.type === 'video') { const want = Math.min((tSrc - ov.t0) * segAt(c, tSrc).speed + (ov.inPt || 0), (m.el.duration || 1) - 0.05); if (Math.abs(m.el.currentTime - want) > 0.02) await seek(m.el, want); } }
@@ -1631,16 +1822,16 @@ async function exportHQ(c, batch) {
 async function autoSave(name, blob) {
   try {
     await downloads.save({ filename: name, data: blob });
-    if (window.clipmintDesktop?.onSaved) $('eSaveNote').textContent = 'Saving to Downloads › Clipmint…';
-    else { $('eSaveNote').textContent = 'Downloaded — check your Downloads folder.'; window.CM?.toast('Clip downloaded', 'ok'); }
-  } catch (e) { $('eSaveNote').textContent = 'Could not save automatically — use “Save to device”.'; }
+    if (DESKTOP()?.onSaved) $('eSaveNote').textContent = 'Se salvează în Downloads › VeloClip…';
+    else { $('eSaveNote').textContent = 'Descărcat — verifică folderul Downloads.'; window.CM?.toast('Clip descărcat', 'ok'); }
+  } catch (e) { $('eSaveNote').textContent = 'Nu s-a putut salva automat — apasă „Salvează pe dispozitiv”.'; }
 }
-if (window.clipmintDesktop?.onSaved) {
-  window.clipmintDesktop.onSaved(({ path, name }) => {
+if (DESKTOP()?.onSaved) {
+  DESKTOP().onSaved(({ path, name }) => {
     const n = $('eSaveNote'); n.innerHTML = '';
-    n.append(`Saved to Downloads › Clipmint › ${name} `);
-    const b = el('button', 'mini', 'Show in folder'); b.onclick = () => window.clipmintDesktop.showItem(path); n.append(b);
-    window.CM?.toast('Saved to Downloads › Clipmint', 'ok');
+    n.append(`Salvat în Downloads › VeloClip › ${name} `);
+    const b = el('button', 'mini', 'Arată în folder'); b.onclick = () => DESKTOP().showItem(path); n.append(b);
+    window.CM?.toast('Salvat în Downloads › VeloClip', 'ok');
   });
 }
 $('eExport').onclick = () => exportClip();
@@ -1662,23 +1853,19 @@ $('eSrt').onclick = async () => {
 
 function alertBox(msg) { $('eExp').hidden = false; $('eExpTxt').textContent = msg; }
 
-addEventListener('claude:export', (e) => e.detail.setRows?.('#grid', S.clips.map((c) => ({ Title: c.title, Start: fmt(c.start), End: fmt(c.end), Virality: c.score, Why: c.why }))));
-
-['400 40px "Luckiest Guy"', '900 40px Montserrat', '800 40px Montserrat', '400 40px Anton', '400 40px Bangers', '400 40px "Archivo Black"', '800 40px Poppins', '700 40px Poppins', '400 40px "Bebas Neue"', '400 40px "Permanent Marker"'].forEach((f) => document.fonts?.load(f).catch(() => {}));
+['800 40px Inter', '700 40px "JetBrains Mono"', '400 40px "Luckiest Guy"', '900 40px Montserrat', '800 40px Montserrat', '400 40px Anton', '400 40px Bangers', '400 40px "Archivo Black"', '800 40px Poppins', '700 40px Poppins', '400 40px "Bebas Neue"', '400 40px "Permanent Marker"'].forEach((f) => document.fonts?.load(f).catch(() => {}));
 
 /* =====================================================================
-   Pro features: beyond OpusClip
+   Pro features: VeloClip
    ===================================================================== */
 const toast = (m, k) => window.CM?.toast(m, k);
 
-/* ---------- transcript cache (IndexedDB): reopen the same video instantly ---------- */
-function cacheKey(f) { return `t2|${asrQuality()}|${f.name}|${f.size}|${f.lastModified}`; }
-// speech model choice; inside Claude only the built-in model can load (no outside downloads there)
-if (window.claude && $('asrQ')) $('asrQ').closest('label').hidden = true; // only the built-in model works inside Claude
-function asrQuality() { const v = $('asrQ')?.value || 'accurate'; return window.claude ? 'fast' : v; }
+/* ---------- transcript cache (IndexedDB): includes transcription language ---------- */
+function cacheKey(f) { return `t3|${asrQuality()}|${$('lang')?.value || 'romanian'}|${f.name}|${f.size}|${f.lastModified}`; }
+function asrQuality() { return $('asrQ')?.value || 'accurate'; }
 function idb() {
   return new Promise((res) => {
-    try { const r = indexedDB.open('clipmint', 1); r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }
+    try { const r = indexedDB.open('velocip', 1); r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }
     catch { res(null); }
   });
 }
@@ -1728,13 +1915,13 @@ $('eMusicFile').onchange = async (e) => {
 S.logos = {};
 function loadLogos() {
   try {
-    const m = JSON.parse(localStorage.getItem('clipmint-logos') || '{}');
+    const m = JSON.parse(localStorage.getItem('velocip-logos') || localStorage.getItem('clipmint-logos') || '{}');
     for (const [id, url] of Object.entries(m)) { const im = new Image(); im.src = url; S.logos[id] = im; }
   } catch {}
 }
 loadLogos();
 function saveLogos() {
-  try { localStorage.setItem('clipmint-logos', JSON.stringify(Object.fromEntries(Object.entries(S.logos).map(([k, im]) => [k, im.src])))); } catch { toast('Logo too large to remember — it will work for this session', 'err'); }
+  try { localStorage.setItem('velocip-logos', JSON.stringify(Object.fromEntries(Object.entries(S.logos).map(([k, im]) => [k, im.src])))); } catch { toast('Logo-ul e prea mare pentru salvare permanentă — va funcționa în această sesiune.', 'err'); }
 }
 $('eLogoBtn').onclick = () => $('eLogoFile').click();
 $('eLogoFile').onchange = (e) => {
@@ -1759,34 +1946,57 @@ function drawBrand(ctx, c, t, W, H) {
     const x = o.logoPos.includes('l') ? m : W - w - m, y = o.logoPos.includes('t') ? m : H - h - m - H * 0.02;
     ctx.save(); ctx.globalAlpha = o.logoOp / 100; ctx.drawImage(im, x, y, w, h); ctx.restore();
   }
+  // Whop / FARMOS Campaign Code / Watermark pill pinned inside guaranteed TikTok/Reels Safe-Zone
+  if (o.campCode && o.campCode.trim()) {
+    const code = o.campCode.trim();
+    const fs = Math.max(14, Math.round(W * 0.032));
+    ctx.save();
+    ctx.font = `700 ${fs}px "JetBrains Mono", "Inter", monospace`;
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(code).width, padX = fs * 0.65, bh = fs * 1.75, bw = tw + padX * 2;
+    const safeTop = H * 0.12, safeBot = H * 0.77, safeLeft = W * 0.05, safeRight = W * 0.82;
+    let bx = safeLeft, by = safeTop;
+    if (o.campPos === 'tr') { bx = Math.max(safeLeft, safeRight - bw); by = safeTop; }
+    else if (o.campPos === 'bl') { bx = safeLeft; by = safeBot - bh; }
+    ctx.fillStyle = 'rgba(13,17,26,0.84)';
+    roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(16,185,129,0.78)'; ctx.lineWidth = Math.max(1.5, fs * 0.08);
+    roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.stroke();
+    ctx.fillStyle = '#10B981'; ctx.textAlign = 'left';
+    ctx.fillText(code, bx + padX, by + bh / 2 + 1);
+    ctx.restore();
+  }
   if (o.ctaOn && o.cta) {
     const left = c.end - t; if (left > 2.4) return;
     const k = easeOutBack((2.4 - left) / 0.4), size = Math.round(W * 0.05);
     ctx.save();
-    ctx.font = `800 ${size}px Poppins, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${size}px Poppins, Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const tw = ctx.measureText(o.cta).width, bw = tw + size * 1.6, bh = size * 2;
     ctx.translate(W / 2, H * 0.86 + (1 - k) * H * 0.08); ctx.globalAlpha = clamp((2.4 - left) / 0.25, 0, 1);
     ctx.fillStyle = o.hi; roundRect(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill();
-    ctx.fillStyle = '#0b0b0b'; ctx.fillText(o.cta, 0, 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(o.cta, 0, 2);
     ctx.restore();
   }
 }
 // saved brand profiles (unlimited)
-function brands() { try { return JSON.parse(localStorage.getItem('clipmint-brands') || '[]'); } catch { return []; } }
+function brands() { try { return JSON.parse(localStorage.getItem('velocip-brands') || localStorage.getItem('clipmint-brands') || '[]'); } catch { return []; } }
 function renderBrands() {
   const sel = $('eBrand'), list = brands();
-  sel.innerHTML = '<option value="">Choose a saved brand…</option>' + list.map((b, i) => `<option value="${i}">${b.name.replace(/[<>&"]/g, '')}</option>`).join('');
+  sel.innerHTML = '<option value="">Alege un Brand Kit…</option>' + list.map((b, i) => `<option value="${i}">${b.name.replace(/[<>&"]/g, '')}</option>`).join('');
 }
 $('eBrand').addEventListener('change', () => {
   const b = brands()[+$('eBrand').value]; if (!b || !S.current) return;
-  Object.assign(S.current.o, b.style); syncControls(); refresh(); toast(`Brand “${b.name}” applied`);
+  Object.assign(S.current.o, b.style); syncControls(); refresh(); toast(`Brand Kit „${b.name}” aplicat`);
 });
 $('eBrandSave').onclick = () => {
   if (!S.current) return;
-  const name = $('eBrandName').value.trim() || `Brand ${brands().length + 1}`;
+  const curBrands = brands();
+  const name = $('eBrandName').value.trim() || `Brand Kit ${curBrands.length + 1}`;
+  const isUpdate = curBrands.some((b) => b.name === name);
+  if (window.VC_LICENSE && !window.VC_LICENSE.canSaveBrandKit(curBrands.length, isUpdate)) { window.VC_LICENSE.openModal('brand'); return; }
   const style = Object.fromEntries(STYLE_KEYS.map((k) => [k, S.current.o[k]]));
-  const list = brands().filter((b) => b.name !== name); list.push({ name, style });
-  try { localStorage.setItem('clipmint-brands', JSON.stringify(list)); toast(`Saved brand “${name}”`); } catch { toast('Could not save brand here', 'err'); }
+  const list = curBrands.filter((b) => b.name !== name); list.push({ name, style });
+  try { localStorage.setItem('velocip-brands', JSON.stringify(list)); toast(`Brand Kit „${name}” salvat`); } catch { toast('Nu s-a putut salva Brand Kit-ul', 'err'); }
   $('eBrandName').value = ''; renderBrands();
 };
 
@@ -1794,12 +2004,35 @@ $('eBrandSave').onclick = () => {
 function syncExtra() {
   const c = S.current; if (!c) return; const o = c.o;
   $('eEnh').checked = o.enhance; $('eMusic').checked = o.music; $('eMusicVol').value = o.musicVol;
-  $('eMusicName').textContent = S.musicBuf ? (S.musicName || 'Music loaded') : 'No track loaded';
+  $('eMusicName').textContent = S.musicBuf ? (S.musicName || 'Muzică încărcată') : 'Fără piesă';
   $('eLogoPos').value = o.logoPos; $('eLogoSize').value = o.logoSize; $('eLogoOp').value = o.logoOp;
-  $('eLogoName').textContent = o.logoId && S.logos[o.logoId] ? 'Logo on' : 'No logo';
+  $('eLogoName').textContent = o.logoId && S.logos[o.logoId] ? 'Logo activ' : 'Fără logo';
   $('eCtaOn').checked = o.ctaOn; $('eCta').value = o.cta;
-  renderBrands(); renderCoach();
+  if ($('eCampPreset')) $('eCampPreset').value = o.campPreset || S.cpmPreset || 'farmos';
+  if ($('eCampCode')) $('eCampCode').value = o.campCode || '';
+  if ($('eCampPos')) $('eCampPos').value = o.campPos || 'tl';
+  syncSafeZoneUI();
+  renderBrands(); renderCoach(); renderHookChips(c);
 }
+if ($('eCampPreset')) $('eCampPreset').addEventListener('change', () => {
+  if (!S.current) return;
+  const v = $('eCampPreset').value;
+  S.current.o.campPreset = v;
+  if (v !== 'custom') S.cpmPreset = v;
+  renderHookReward(S.current);
+  refresh();
+});
+if ($('eCampCode')) $('eCampCode').addEventListener('input', () => {
+  if (!S.current) return;
+  S.current.o.campCode = $('eCampCode').value;
+  renderHookReward(S.current);
+  refresh();
+});
+if ($('eCampPos')) $('eCampPos').addEventListener('change', () => {
+  if (!S.current) return;
+  S.current.o.campPos = $('eCampPos').value;
+  refresh();
+});
 bind('eEnh', (o, e) => { o.enhance = e.checked; S.current && audioSetup(S.current); }, 'change');
 bind('eMusic', (o, e) => { o.music = e.checked; if (!S.musicBuf && e.checked) { e.checked = o.music = false; $('eMusicFile').click(); } }, 'change');
 bind('eMusicVol', (o, e) => o.musicVol = +e.value);
@@ -1840,44 +2073,107 @@ function renderCoach() {
 }
 $('eCoach').onclick = async () => {
   const c = S.current; if (!c) return;
-  if (!sampleFn) { toast('AI coach needs Claude — not available in this view', 'err'); return; }
-  const btn = $('eCoach'); btn.disabled = true; btn.classList.add('loading'); btn.querySelector('span').textContent = 'Reviewing your clip…';
-  const prompt = `You are a senior short-form video editor reviewing one clip before it is posted to TikTok, Reels and Shorts.
-Clip currently runs ${c.start.toFixed(1)}s to ${c.end.toFixed(1)}s. Current hook title: "${c.hookText}". Virality ${c.score}/99 (hook ${Math.round(c.sub.Hook)}, flow ${Math.round(c.sub.Flow)}, value ${Math.round(c.sub.Value)}, trend ${Math.round(c.sub.Trend)}).
+  if (!sampleFn) { toast(T('no_ai_toast'), 'warn'); $('aiBadge').click(); return; }
+  const btn = $('eCoach'); btn.disabled = true; btn.classList.add('loading'); btn.querySelector('span').textContent = 'Se analizează clipul…';
+  const uiLang = window.VC_I18N?.lang() === 'en' ? 'English' : 'Romanian (with proper diacritics: ă, â, î, ș, ț)';
+  const prompt = `You are a senior short-form video editor reviewing one clip before posting to TikTok, Reels and Shorts (Whop / FARMOS clipping campaigns). Write all advice, hooks, and social captions in ${uiLang}.
+Clip runs ${c.start.toFixed(1)}s to ${c.end.toFixed(1)}s. Current hook banner: "${c.hookText}". Virality ${c.score}/99 (hook ${Math.round(c.sub.Hook)}, flow ${Math.round(c.sub.Flow)}, value ${Math.round(c.sub.Value)}, trend ${Math.round(c.sub.Trend)}).
 Transcript around the clip (timestamps in seconds):
 ${clipText(c)}
 
 Return ONLY JSON:
 {"tips":["3-5 specific, actionable edits for THIS clip, each under 18 words"],
  "hooks":["3 alternative on-screen hook titles, max 8 words each, different angles: curiosity, bold claim, payoff-first"],
- "start":<best start second from the transcript — must begin on the strongest line>, "end":<best end second — on a payoff>, "trim_why":"one sentence",
- "platforms":{"TikTok":"caption + 3-5 hashtags","Instagram Reels":"caption + hashtags","YouTube Shorts":"title under 70 chars + 1 line description","LinkedIn":"2-4 professional sentences, no hashtag spam","X":"one punchy post under 260 chars"}}`;
+ "start":<best start second from the transcript>, "end":<best end second>, "trim_why":"one sentence",
+ "platforms":{"TikTok":"caption + 3-5 hashtags","Instagram Reels":"caption + hashtags","YouTube Shorts":"title under 70 chars + 1 line description","LinkedIn":"2-4 sentences","X":"one punchy post under 260 chars"}}`;
   try {
     const v = await sampleFn.json(prompt, { modelTier: 'default' });
     const st = +v.start, en = +v.end;
     c.coach = { tips: (v.tips || []).map(String).slice(0, 6), hooks: (v.hooks || []).map(String).slice(0, 4), platforms: v.platforms || null, trimWhy: String(v.trim_why || '') };
+    if (c.coach.hooks.length) { c.hookVariants = c.coach.hooks; renderHookChips(c); }
     if (isFinite(st) && isFinite(en) && en - st > 5) { const [a, b] = snap(st, en); c.coach.start = a; c.coach.end = b; }
-    renderCoach(); toast('AI review ready');
-  } catch (e) { toast(e?.code === 'rate_limited' ? 'Claude is busy — try again in a moment' : 'AI review failed', 'err'); }
-  btn.disabled = false; btn.classList.remove('loading'); btn.querySelector('span').textContent = 'Review this clip with AI';
+    renderCoach(); toast('Analiza AI Coach este gata');
+  } catch (e) { toast(e?.code === 'rate_limited' ? 'Limită API atinsă — încearcă peste un minut' : 'Analiza AI a eșuat', 'err'); }
+  btn.disabled = false; btn.classList.remove('loading'); btn.querySelector('span').textContent = T('btn_coach');
 };
 
-/* ---------- caption translation (Claude) ---------- */
+/* ---------- AI Hook Rewriter (online AI + smart offline fallback in RO/EN) ---------- */
+function offlineHookVariants(c) {
+  const isEn = window.VC_I18N?.lang() === 'en';
+  const base = (c.title || c.hookText || '').replace(/[.!?]+$/, '').trim();
+  const topic = base.split(/\s+/).slice(0, 5).join(' ');
+  const num = (clipText(c).match(/\b\d+[%€$kKmM]?\b/) || [])[0];
+  if (isEn) {
+    return [
+      `Nobody talks about: ${topic}`,
+      num ? `The ${num} mistake killing your results` : `Stop doing this before it costs you`,
+      `Watch the first 3 seconds — ${topic}`,
+    ];
+  }
+  return [
+    `Nimeni nu spune asta: ${topic}`,
+    num ? `Greșeala de ${num} pe care toți o fac` : `De ce pierzi bani fără să-ți dai seama`,
+    `Adevărul dur despre ${topic.toLowerCase()}`,
+  ];
+}
+function renderHookChips(c) {
+  const box = $('eHookChips'); if (!box || !c) return;
+  box.innerHTML = '';
+  const list = c.hookVariants && c.hookVariants.length ? c.hookVariants : offlineHookVariants(c);
+  list.forEach((h) => {
+    const b = el('button', 'chip', h); b.type = 'button';
+    b.onclick = () => {
+      c.hookText = h; c.o.hook = true;
+      $('eHookTxt').value = h; $('eHook').checked = true;
+      if ($('eHookBannerToggle')) $('eHookBannerToggle').checked = true;
+      refresh(); renderHookReward(c);
+      toast('Hook Banner aplicat');
+    };
+    box.append(b);
+  });
+}
+if ($('eRewriteHooks')) $('eRewriteHooks').onclick = async () => {
+  const c = S.current; if (!c) return;
+  const btn = $('eRewriteHooks');
+  if (!sampleFn) {
+    c.hookVariants = offlineHookVariants(c);
+    renderHookChips(c);
+    toast('3 variante locale generate (conectează AI sus pentru variante avansate)');
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Generez 3 hook-uri…';
+  const uiLang = window.VC_I18N?.lang() === 'en' ? 'English' : 'Romanian (with exact diacritics ă, â, î, ș, ț)';
+  try {
+    const v = await sampleFn.json(`Write 3 scroll-stopping on-screen Hook Banners (max 8 words each) in ${uiLang} for this short video clip. Angles: (1) Curiosity gap, (2) Bold contrarian claim, (3) Specific payoff/number.\nTranscript:\n${clipText(c)}\n\nReturn ONLY JSON: {"hooks":["...","...","..."]}`, { modelTier: 'quick' });
+    if (Array.isArray(v?.hooks) && v.hooks.length) {
+      c.hookVariants = v.hooks.map(String).slice(0, 3);
+      renderHookChips(c);
+      toast('3 variante AI Hook gata');
+    } else throw new Error('empty');
+  } catch {
+    c.hookVariants = offlineHookVariants(c);
+    renderHookChips(c);
+    toast('Variante locale aplicate (eroare AI)', 'warn');
+  }
+  btn.disabled = false; btn.textContent = T('rw_btn');
+};
+
+/* ---------- caption translation ---------- */
 $('eTranslate').onclick = async () => {
   const c = S.current; if (!c) return;
   const lang = $('eLangT').value;
-  if (lang === 'original') { c.edits = {}; renderLines(); refresh(); toast('Original captions restored'); return; }
-  if (!sampleFn) { toast('Translation needs Claude — not available in this view', 'err'); return; }
+  if (lang === 'original') { c.edits = {}; renderLines(); refresh(); toast('Subtitrări originale restaurate'); return; }
+  if (!sampleFn) { toast(T('no_ai_toast'), 'warn'); $('aiBadge').click(); return; }
   const groups = groupsFor(c), lines = groups.map((g) => g.ws.map((w) => w.w).join(' '));
-  const b = $('eTranslate'); b.disabled = true; b.textContent = 'Translating…';
+  const b = $('eTranslate'); b.disabled = true; b.textContent = 'Traduc…';
   try {
-    const v = await sampleFn.json(`Translate each caption line of a short video into ${lang}. Keep it natural and short, same meaning, same number of lines, no added punctuation-only lines. Return ONLY JSON {"lines":[...]} with exactly ${lines.length} strings.\n\n${JSON.stringify(lines)}`, { modelTier: 'quick' });
+    const v = await sampleFn.json(`Translate each caption line of a short video into ${lang} (use natural idioms and proper diacritics if Romanian). Same meaning, same number of lines. Return ONLY JSON {"lines":[...]} with exactly ${lines.length} strings.\n\n${JSON.stringify(lines)}`, { modelTier: 'quick' });
     const out = v?.lines;
     if (!Array.isArray(out) || out.length !== lines.length) throw new Error('mismatch');
     groups.forEach((g, i) => { const parts = String(out[i]).trim().split(/\s+/); if (parts.length === g.ws.length) g.ws.forEach((w, j) => c.edits[w.id] = parts[j]); else g.ws.forEach((w, j) => c.edits[w.id] = j === 0 ? String(out[i]).trim() : ''); });
-    c.o.keywords = false; renderLines(); refresh(); syncControls(); toast(`Captions translated to ${lang}`);
-  } catch { toast('Translation failed — try again', 'err'); }
-  b.disabled = false; b.textContent = 'Translate';
+    c.o.keywords = false; renderLines(); refresh(); syncControls(); toast(`Subtitrări traduse în ${lang}`);
+  } catch { toast('Traducerea a eșuat — încearcă din nou', 'err'); }
+  b.disabled = false; b.textContent = T('btn_translate');
 };
 
 /* ---------- cover image (thumbnail) export ---------- */
@@ -1992,6 +2288,7 @@ $('frGo').onclick = () => {
 /* ---------- export all clips ---------- */
 $('batchGo').onclick = async () => {
   if (S.exporting || !S.clips.length) return;
+  if (window.VC_LICENSE && !window.VC_LICENSE.canBatchExport()) { window.VC_LICENSE.openModal('batch'); return; }
   const list = [...S.clips].sort((a, b) => b.score - a.score), out = [];
   const m = $('batch'); m.hidden = false; $('batchList').innerHTML = ''; $('batchTitle').textContent = `Exporting ${list.length} clips`; $('batchNote').textContent = 'Each clip plays through once while it renders (real time), so this takes about as long as the clips themselves.' + (STANDALONE && downloads ? ' Files save automatically as they finish.' : '');
   const rows = list.map((c) => { const r = el('div', 'brow'); r.append(el('span', '', c.title), el('em', '', 'queued')); $('batchList').append(r); return r; });
@@ -2004,14 +2301,13 @@ $('batchGo').onclick = async () => {
     clearInterval(iv);
     rows[i].classList.remove('on');
     if (!res) { rows[i].querySelector('em').textContent = 'failed'; continue; }
-    out.push(res);
+    out.push({ name: res.name }); // avoid retaining multi-MB MP4 Blobs in RAM after auto-save
     const em = rows[i].querySelector('em'); em.textContent = '';
-    if (downloads && STANDALONE) em.textContent = 'saved';
-    else if (downloads) { const b = el('button', 'mini', 'Save'); b.onclick = async () => { try { await downloads.save({ filename: res.name, data: res.blob }); b.textContent = 'Saved'; b.disabled = true; } catch {} }; em.append(b); }
-    else em.textContent = 'ready';
+    if (downloads && STANDALONE) em.textContent = 'salvat';
+    else em.textContent = 'gata';
   }
   $('editor').hidden = true; document.body.style.overflow = '';
-  $('batchTitle').textContent = STANDALONE && downloads ? `${out.length} clips saved${window.clipmintDesktop ? ' to Downloads › Clipmint' : ' to your Downloads folder'}` : `${out.length} clips ready`; toast(`${out.length} clips rendered`);
+  $('batchTitle').textContent = `${out.length} clipuri salvate${DESKTOP() ? ' în Downloads › VeloClip' : ' în Downloads'}`; toast(`${out.length} clipuri exportate`);
   renderGrid();
 };
 $('batchClose').onclick = () => $('batch').hidden = true;
@@ -2047,8 +2343,8 @@ const EMPTY = {
     '<svg viewBox="0 0 300 200"><rect x="40" y="10" width="100" height="180" rx="12" fill="#1c2421"/><rect x="56" y="128" width="68" height="14" rx="4" fill="#ffd600"/><rect x="62" y="148" width="56" height="10" rx="4" fill="#fff"/><g fill="#2c3632"><rect x="165" y="20" width="115" height="12" rx="6"/><rect x="165" y="46" width="115" height="30" rx="8"/><rect x="165" y="86" width="115" height="30" rx="8"/><rect x="165" y="126" width="115" height="30" rx="8"/></g><circle cx="270" cy="61" r="6" fill="#12b76a"/></svg>'],
   brand: ['Brand kit', 'Make every clip look like yours — and save as many brand looks as you need.', ['Logo watermark with position, size and opacity', 'Call-to-action end card', 'Your caption style and colors, saved', 'Unlimited saved brands, applied in one click'],
     '<svg viewBox="0 0 300 200"><rect x="100" y="10" width="100" height="180" rx="12" fill="#1c2421"/><rect x="164" y="22" width="26" height="12" rx="4" fill="#12b76a"/><rect x="118" y="160" width="64" height="16" rx="8" fill="#ffd600"/><g><circle cx="40" cy="60" r="14" fill="#ffd600"/><circle cx="40" cy="100" r="14" fill="#12b76a"/><circle cx="40" cy="140" r="14" fill="#fff"/><circle cx="260" cy="60" r="14" fill="#ff6a3d"/><circle cx="260" cy="100" r="14" fill="#00e5ff"/></g></svg>'],
-  coach: ['AI coach', 'Claude reviews a clip like a senior editor and tells you exactly how to make it stronger.', ['3–5 specific fixes for that clip', '3 hook title variants to test', 'A better start and end point, applied in one click', 'Ready-to-post copy for TikTok, Reels, Shorts, LinkedIn and X'],
-    '<svg viewBox="0 0 300 200"><path d="M150 30l10 28 28 10-28 10-10 28-10-28-28-10 28-10z" fill="#12b76a"/><g fill="#2c3632"><rect x="40" y="120" width="220" height="12" rx="6"/><rect x="40" y="142" width="180" height="12" rx="6"/><rect x="40" y="164" width="200" height="12" rx="6"/></g></svg>'],
+  coach: ['Hook Reward & AI Coach', 'Evaluează potențialul de plată Whop/FARMOS, generează 3 variante de Hook Banner și primește recomandări concrete de retenție.', ['Scor Viralitate 0–99 + Predictor Hook Reward CPM', 'AI Hook Rewriter cu 3 variante aplicabile în 1 click', 'Checklist de eligibilitate campanie & Safe-Zone', 'Texte gata de postat pentru TikTok, Reels, Shorts'],
+    '<svg viewBox="0 0 300 200"><path d="M150 30l10 28 28 10-28 10-10 28-10-28-28-10 28-10z" fill="#3B82F6"/><g fill="#1B2335"><rect x="40" y="120" width="220" height="12" rx="6"/><rect x="40" y="142" width="180" height="12" rx="6"/><rect x="40" y="164" width="200" height="12" rx="6"/></g></svg>'],
   export: ['Export everything at once', 'Render every clip in one go, then save the ones you want.', ['1080p MP4 with captions, zooms and sound baked in', 'Pause removal and voice enhance applied', 'Cover image and captions file for each clip', 'Nothing expires — your files stay on your device'],
     '<svg viewBox="0 0 300 200"><g fill="#1c2421"><rect x="30" y="30" width="240" height="30" rx="8"/><rect x="30" y="80" width="240" height="30" rx="8"/><rect x="30" y="130" width="240" height="30" rx="8"/></g><rect x="30" y="30" width="240" height="30" rx="8" fill="#12b76a44"/><rect x="30" y="80" width="150" height="30" rx="8" fill="#12b76a44"/><g fill="#fff"><circle cx="252" cy="45" r="7"/></g></svg>'],
 };
@@ -2676,80 +2972,161 @@ openEditor = async function (c) {
 
 
 /* =====================================================================
-   Virality scoring: measured signals + AI rubric + live research,
-   blended with caps so a high score has to be earned
+   Virality scoring (0–99) + Hook Reward Predictor (Whop / FARMOS CPM)
+   Bilingual RO + EN heuristics with Unicode diacritics support
    ===================================================================== */
 const SC = {
-  power: /^(secret|mistake|mistakes|never|always|truth|stop|biggest|worst|best|crazy|insane|million|billion|money|nobody|everyone|wrong|actually|hack|lesson|realized|important|free|fired|quit|broke|rich|dangerous|illegal|proof|exposed|why|how)$/i,
-  dangling: /^(and|so|but|because|which|that|it|he|she|they|this|those|these|also|then|or|anyway|like|um|uh|yeah|right|okay|ok)$/i,
-  backref: /\b(as i said|like i said|as i mentioned|like i mentioned|earlier|before that|going back to|the other thing)\b/i,
-  action: /^(do|try|start|stop|use|build|hire|pick|write|ask|charge|raise|cut|focus|post|test|learn|save|invest|quit|make)$/i,
-  intense: /^(really|insane|crazy|love|hate|never|always|best|worst|literally|absolutely|completely|massive|huge|terrible|amazing|shocking)$/i,
-  contrast: /^(but|actually|however|instead|except|although|yet)$/i,
-  payoff: /\b(that's why|the point is|the lesson|the secret|here's the thing|remember|so if you|the truth is|that's how|which means)\b/i,
+  power: /^(secret|secretul|mistake|mistakes|greșeală|greșeala|greșeli|never|niciodată|always|mereu|întotdeauna|truth|adevărul|adevăr|stop|oprește|biggest|worst|best|crazy|insane|incredibil|șocant|million|billion|milion|milioane|money|bani|euro|lei|profit|nobody|nimeni|everyone|wrong|greșit|actually|hack|truc|strategie|lesson|lecție|realized|important|free|gratis|gratuit|fired|quit|broke|rich|dangerous|illegal|proof|exposed|why|how|cum|viral|atenție|câștigi|pierzi)$/iu,
+  dangling: /^(and|și|so|deci|but|dar|because|că|which|care|that|it|he|she|el|ea|they|ei|this|asta|ăsta|those|these|also|then|or|sau|anyway|oricum|like|gen|um|uh|ăă+|îî+|păi|yeah|da|right|okay|ok)$/iu,
+  backref: /\b(as i said|like i said|as i mentioned|like i mentioned|earlier|before that|going back to|the other thing|cum am zis|cum spuneam|mai devreme|înainte de asta|revin la)\b/iu,
+  action: /^(do|fă|try|încearcă|start|începe|stop|oprește|use|folosește|build|construiește|hire|pick|alege|write|scrie|ask|cere|charge|raise|crește|cut|taie|focus|post|postează|test|testează|learn|învață|save|economisește|invest|investește|quit|make|vinde)$/iu,
+  intense: /^(really|chiar|insane|nebunie|crazy|love|hate|never|niciodată|always|mereu|best|worst|literally|literalmente|absolutely|absolut|completely|complet|massive|enorm|huge|imens|terrible|groaznic|amazing|uimitor|shocking|șocant|incredibil)$/iu,
+  contrast: /^(but|dar|însă|totuși|actually|however|instead|except|although|yet)$/iu,
+  payoff: /\b(that's why|the point is|the lesson|the secret|here's the thing|remember|so if you|the truth is|that's how|which means|de asta|ideea e|lecția e|secretul e|adevărul e|așa că|ține minte|ceea ce înseamnă)\b/iu,
 };
 const FACTORS = [
-  ['hook', 'Hook (first 3s)', 0.25], ['value', 'Value density', 0.18], ['payoff', 'Payoff / ending', 0.14], ['pacing', 'Pacing', 0.12],
-  ['context', 'Stands alone', 0.12], ['emotion', 'Energy & emotion', 0.08], ['length', 'Length fit', 0.06], ['visual', 'On-camera presence', 0.05],
+  ['hook', 'Hook (0–3s)', 0.25], ['value', 'Value / Densitate', 0.18], ['payoff', 'Payoff / Final', 0.14], ['pacing', 'Ritm / Pacing', 0.12],
+  ['context', 'Stands alone', 0.12], ['emotion', 'Energie & emoție', 0.08], ['length', 'Durată optimă', 0.06], ['visual', 'Prezență video', 0.05],
 ];
+const CPM_PRESETS = {
+  farmos:   { name: 'FARMOS RO (0,30€ / 1K)', rate: 0.30, cur: '€' },
+  brand_ro: { name: 'Brand RO (0,50€ / 1K)',  rate: 0.50, cur: '€' },
+  whop_us:  { name: 'Whop US ($1.00 / 1K)',   rate: 1.00, cur: '$' },
+  whop_ht:  { name: 'Whop High-Ticket ($2.50 / 1K)', rate: 2.50, cur: '$' },
+};
 function clipWordsRaw(c) { return S.words.filter((w) => w.s >= c.start - 0.05 && w.e <= c.end + 0.05).map((w) => ({ ...w, w: c.edits?.[w.id] ?? w.w })); }
 function measure(c) {
   const ws = clipWordsRaw(c), n = ws.length, dur = Math.max(1, c.end - c.start);
-  const text = ws.map((w) => w.w).join(' '), norm2 = (x) => x.toLowerCase().replace(/[^a-z0-9'$%]/g, '');
+  const text = ws.map((w) => w.w).join(' '), norm2 = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}'$%€]/gu, '');
   const F = {}; const note = (k, d, msg) => { F[k].v += d; F[k].notes.push((d >= 0 ? '+' : '−') + ' ' + msg); };
   for (const [k] of FACTORS) F[k] = { v: 0, notes: [] };
   // hook
   F.hook.v = 42;
   const first = ws.filter((w) => w.s < c.start + 3), firstTxt = first.map((w) => w.w).join(' ');
   const lead = n ? ws[0].s - c.start : dur;
-  if (/\?/.test(firstTxt) || /^(why|how|what|who|when|did|do|is|are|can|would)$/i.test(norm2(ws[0]?.w || ''))) note('hook', 12, 'opens with a question');
-  if (first.some((w) => /\d/.test(w.w))) note('hook', 10, 'a specific number in the first 3s');
+  if (/\?/.test(firstTxt) || /^(why|how|what|who|when|did|do|is|are|can|would|de|cum|ce|cine|când|știi|vrei)$/iu.test(norm2(ws[0]?.w || ''))) note('hook', 12, 'începe cu o întrebare');
+  if (first.some((w) => /\d/.test(w.w))) note('hook', 10, 'număr concret în primele 3s');
   const pw = first.filter((w) => SC.power.test(norm2(w.w))).length; if (pw) note('hook', Math.min(2, pw) * 8, `power word${pw > 1 ? 's' : ''}: “${first.filter((w) => SC.power.test(norm2(w.w))).slice(0, 2).map((w) => norm2(w.w)).join('”, “')}”`);
-  if (first.some((w) => /^(you|your|you're)$/i.test(norm2(w.w)))) note('hook', 6, 'speaks to the viewer (“you”)');
-  if (first.length >= 7) note('hook', 6, `fast start: ${first.length} words in 3s`); else if (first.length < 4) note('hook', -10, `slow start: only ${first.length} words in 3s`);
-  if (lead > 0.6) note('hook', -Math.round(Math.min(25, lead * 12)), `${lead.toFixed(1)}s before the first word`);
-  if (n && SC.dangling.test(norm2(ws[0].w))) note('hook', -14, `starts on “${ws[0].w}”`);
+  if (first.some((w) => /^(you|your|you're|tu|tău|ta|tăi|voastră)$/iu.test(norm2(w.w)))) note('hook', 6, 'se adresează direct privitorului');
+  if (first.length >= 7) note('hook', 6, `start rapid: ${first.length} cuvinte în 3s`); else if (first.length < 4) note('hook', -10, `start lent: doar ${first.length} cuvinte în 3s`);
+  if (lead > 0.6) note('hook', -Math.round(Math.min(25, lead * 12)), `${lead.toFixed(1)}s liniște înainte de primul cuvânt`);
+  if (n && SC.dangling.test(norm2(ws[0].w))) note('hook', -14, `începe cu „${ws[0].w}”`);
   // pacing
   const sil = (S.silences || []).reduce((a, [x, y]) => a + Math.max(0, Math.min(y, c.end) - Math.max(x, c.start)), 0), silR = sil / dur;
   const wps = n / Math.max(1, dur - sil);
-  F.pacing.v = Math.round(92 - 26 * Math.abs(wps - 3.0)); F.pacing.notes.push(`· ${wps.toFixed(1)} words/sec while talking (sweet spot 2.6–3.6)`);
-  if (silR > 0.12) note('pacing', -Math.round((silR - 0.12) * 120), `${Math.round(silR * 100)}% silence (pause removal will help)`);
-  const fill = ws.filter((w) => FILLER.test(w.w)).length; if (fill) note('pacing', -Math.min(15, fill * 4), `${fill} filler word${fill > 1 ? 's' : ''}`);
+  F.pacing.v = Math.round(92 - 26 * Math.abs(wps - 3.0)); F.pacing.notes.push(`· ${wps.toFixed(1)} cuvinte/sec (optim 2.6–3.6)`);
+  if (silR > 0.12) note('pacing', -Math.round((silR - 0.12) * 120), `${Math.round(silR * 100)}% liniște (eliminarea pauzelor ajută)`);
+  const fill = ws.filter((w) => FILLER.test(w.w)).length; if (fill) note('pacing', -Math.min(15, fill * 4), `${fill} cuvinte de umplutură`);
   // payoff
   F.payoff.v = 50;
   const last = ws.slice(-14).map((w) => w.w).join(' ');
-  if (n && /[.!?]["']?$/.test(ws[n - 1].w)) note('payoff', 18, 'ends on a complete sentence'); else note('payoff', -22, 'ends mid-sentence');
-  if (SC.payoff.test(last)) note('payoff', 14, 'closes with a takeaway line');
-  if (/!/.test(last)) note('payoff', 6, 'ends with energy');
-  if (/\d/.test(last)) note('payoff', 6, 'concrete result in the ending');
+  if (n && /[.!?]["']?$/.test(ws[n - 1].w)) note('payoff', 18, 'se termină pe o propoziție completă'); else note('payoff', -22, 'se taie în mijlocul frazei');
+  if (SC.payoff.test(last)) note('payoff', 14, 'închide cu o concluzie clară');
+  if (/!/.test(last)) note('payoff', 6, 'final cu energie');
+  if (/\d/.test(last)) note('payoff', 6, 'rezultat concret la final');
   // context
   F.context.v = 86;
-  if (n && SC.dangling.test(norm2(ws[0].w))) note('context', -24, `first word “${ws[0].w}” depends on what came before`);
-  if (SC.backref.test(text)) note('context', -20, 'refers back to earlier in the video');
-  const firstFive = ws.slice(0, 5).map((w) => norm2(w.w)); if (firstFive.filter((x) => /^(it|they|he|she|this|that|them)$/.test(x)).length >= 2) note('context', -10, 'opening relies on pronouns with no subject');
+  if (n && SC.dangling.test(norm2(ws[0].w))) note('context', -24, `primul cuvânt „${ws[0].w}” depinde de context anterior`);
+  if (SC.backref.test(text)) note('context', -20, 'face referire la ceva spus anterior');
+  const firstFive = ws.slice(0, 5).map((w) => norm2(w.w)); if (firstFive.filter((x) => /^(it|they|he|she|this|that|them|el|ea|ei|asta|ăsta)$/.test(x)).length >= 2) note('context', -10, 'deschiderea se bazează pe pronume fără subiect');
   // value
   F.value.v = 40;
-  const nums = ws.filter((w) => /\d/.test(w.w)).length; if (nums) note('value', Math.min(24, nums * 6), `${nums} specific number${nums > 1 ? 's' : ''}`);
-  const props = ws.slice(1).filter((w, i) => /^[A-Z][a-z]/.test(w.w) && !/[.!?]$/.test(ws[i].w)).length; if (props) note('value', Math.min(15, props * 3), `${props} named thing${props > 1 ? 's' : ''} (names, brands, places)`);
-  const acts = ws.filter((w) => SC.action.test(norm2(w.w))).length; if (acts) note('value', Math.min(15, acts * 3), `${acts} action verb${acts > 1 ? 's' : ''} — tells people what to do`);
-  if (/\b(how to|here's how|the reason|because)\b/i.test(text)) note('value', 6, 'explains a how or why');
-  if (n < 25) note('value', -10, 'very little said');
+  const nums = ws.filter((w) => /\d/.test(w.w)).length; if (nums) note('value', Math.min(24, nums * 6), `${nums} numere concrete`);
+  const props = ws.slice(1).filter((w, i) => /^\p{Lu}\p{Ll}/u.test(w.w) && !/[.!?]$/.test(ws[i].w)).length; if (props) note('value', Math.min(15, props * 3), `${props} nume / branduri / locuri`);
+  const acts = ws.filter((w) => SC.action.test(norm2(w.w))).length; if (acts) note('value', Math.min(15, acts * 3), `${acts} verbe de acțiune`);
+  if (/\b(how to|here's how|the reason|because|cum să|iată cum|motivul|pentru că)\b/iu.test(text)) note('value', 6, 'explică un „cum” sau „de ce”');
+  if (n < 25) note('value', -10, 'conținut vorbit redus');
   // emotion
   F.emotion.v = 45;
-  const ex = (text.match(/!/g) || []).length; if (ex) note('emotion', Math.min(18, ex * 6), `${ex} exclamation${ex > 1 ? 's' : ''}`);
-  const it = ws.filter((w) => SC.intense.test(norm2(w.w))).length; if (it) note('emotion', Math.min(24, it * 4), `${it} intense word${it > 1 ? 's' : ''}`);
-  const ct = ws.filter((w) => SC.contrast.test(norm2(w.w))).length; if (ct) note('emotion', Math.min(16, ct * 4), `${ct} contrast turn${ct > 1 ? 's' : ''} (“but”, “actually”)`);
-  if (/\b(i was|when i|my first|i remember|i lost|i made)\b/i.test(text)) note('emotion', 8, 'personal story');
+  const ex = (text.match(/!/g) || []).length; if (ex) note('emotion', Math.min(18, ex * 6), `${ex} exclamații`);
+  const it = ws.filter((w) => SC.intense.test(norm2(w.w))).length; if (it) note('emotion', Math.min(24, it * 4), `${it} cuvinte intense`);
+  const ct = ws.filter((w) => SC.contrast.test(norm2(w.w))).length; if (ct) note('emotion', Math.min(16, ct * 4), `${ct} schimbări de contrast`);
+  if (/\b(i was|when i|my first|i remember|i lost|i made|am pierdut|am făcut|îmi amintesc|când am)\b/iu.test(text)) note('emotion', 8, 'poveste personală');
   // length
   const kept = editPlan(c).kept;
   F.length.v = kept >= 20 && kept <= 45 ? 95 : kept < 15 ? 60 : kept < 20 || kept <= 60 ? 80 : kept <= 90 ? 62 : 45;
-  F.length.notes.push(`· ${Math.round(kept)}s after edits (best range 20–45s)`);
+  F.length.notes.push(`· ${Math.round(kept)}s după tăieturi (optim 20–45s)`);
   // visual
-  if (c.faceRatio == null) { F.visual.v = 60; F.visual.notes.push('· still analyzing the frame'); }
-  else { F.visual.v = c.faceRatio >= 0.7 ? 88 : c.faceRatio >= 0.3 ? 66 : 48; F.visual.notes.push(`· a face is on screen ${Math.round(c.faceRatio * 100)}% of the time`); }
+  if (c.faceRatio == null) { F.visual.v = 60; F.visual.notes.push('· analizez cadrul video'); }
+  else { F.visual.v = c.faceRatio >= 0.7 ? 88 : c.faceRatio >= 0.3 ? 66 : 48; F.visual.notes.push(`· chip vizibil ${Math.round(c.faceRatio * 100)}% din clip`); }
   for (const k in F) F[k].v = clamp(Math.round(F[k].v), 0, 99);
   const total = Math.round(FACTORS.reduce((a, [k, , w]) => a + F[k].v * w, 0));
-  return { F, total };
+  return { F, total, lead };
+}
+
+function computeHookReward(c) {
+  const hook = Math.round(c.sub?.Hook ?? c.scoring?.m?.F?.hook?.v ?? c.score ?? 60);
+  const composite = Math.round((hook * 0.55) + ((c.score || 60) * 0.45));
+  const presetKey = (c.o?.campPreset && CPM_PRESETS[c.o.campPreset]) ? c.o.campPreset : (CPM_PRESETS[S.cpmPreset] ? S.cpmPreset : 'farmos');
+  const p = CPM_PRESETS[presetKey];
+  // Multiplier reflects viral reach probability above Whop/FARMOS 10K threshold
+  const grade = composite >= 85 ? 'S+' : composite >= 74 ? 'A' : composite >= 60 ? 'B' : 'C';
+  const tier = composite >= 85 ? 'elite' : composite >= 74 ? '' : composite >= 60 ? 'mid' : 'low';
+  const gradeLabel = composite >= 85 ? T('hr_grade_s') : composite >= 74 ? T('hr_grade_a') : composite >= 60 ? T('hr_grade_b') : T('hr_grade_c');
+  const hold3s = clamp(Math.round(44 + composite * 0.42), 45, 88);
+  const fmtMoney = (v) => p.cur === '$' ? `$${v.toFixed(0)}` : `${v.toFixed(0)}€`;
+  const kept = editPlan(c).kept;
+  const lead = c.scoring?.m?.lead ?? 0;
+  const checks = [
+    { label: T('hr_chk_aspect'), ok: (c.o?.aspect || '9:16') === '9:16' },
+    { label: T('hr_chk_dur'), ok: kept >= 15 && kept <= 65 },
+    { label: T('hr_chk_hook'), ok: hook >= 70 || (c.o?.hook && (c.hookText || '').trim().length >= 6) },
+    { label: T('hr_chk_dead'), ok: lead <= 0.6 },
+    { label: T('hr_chk_code'), ok: !!((c.o?.campCode && c.o.campCode.trim()) || c.o?.logoId) },
+  ];
+  return {
+    hook, composite, grade, tier, gradeLabel, hold3s, presetKey, preset: p, checks,
+    est10k: fmtMoney(10 * p.rate),
+    est50k: fmtMoney(50 * p.rate),
+    est100k: fmtMoney(100 * p.rate),
+  };
+}
+
+function renderHookReward(c) {
+  const box = $('eHookReward'); if (!box || !c) return;
+  const hr = computeHookReward(c);
+  box.innerHTML = '';
+  const top = el('div', 'hr-top');
+  const left = el('div');
+  left.append(el('h4', '', `⚡ ${T('hr_title')}`), el('p', 'note', T('hr_sub')));
+  const badge = el('span', 'hr-pill ' + hr.tier, `${hr.grade} · ${hr.hold3s}% 3s hold`);
+  top.append(left, badge);
+  box.append(top);
+  box.append(el('div', '', hr.gradeLabel));
+  // Campaign CPM selector
+  const cpmLab = el('label');
+  cpmLab.append(el('span', '', T('hr_cpm_lbl')));
+  const cpmSel = el('select'); cpmSel.id = 'eCpmPreset'; cpmSel.dataset.ui = 'native';
+  for (const [k, v] of Object.entries(CPM_PRESETS)) {
+    const opt = el('option', '', v.name); opt.value = k; if (k === hr.presetKey) opt.selected = true;
+    cpmSel.append(opt);
+  }
+  cpmSel.onchange = () => {
+    S.cpmPreset = cpmSel.value;
+    if (S.current) S.current.o.campPreset = cpmSel.value;
+    if ($('eCampPreset')) $('eCampPreset').value = cpmSel.value;
+    renderHookReward(c);
+  };
+  cpmLab.append(cpmSel);
+  box.append(cpmLab);
+  // Payout grid
+  const grid = el('div', 'hr-grid');
+  [[T('hr_est_10k'), hr.est10k], [T('hr_est_50k'), hr.est50k], [T('hr_est_100k'), hr.est100k]].forEach(([lbl, val]) => {
+    const cell = el('div', 'hr-cell');
+    cell.append(el('small', '', lbl), el('b', '', val));
+    grid.append(cell);
+  });
+  box.append(grid);
+  // Checklist
+  box.append(el('p', 'sec', T('hr_check_title')));
+  const chks = el('div', 'hr-checks');
+  hr.checks.forEach((ck) => {
+    const r = el('div', 'hr-chk-row ' + (ck.ok ? 'pass' : 'warn'));
+    r.append(el('span', '', ck.label), el('span', '', ck.ok ? '✓ OK' : '! Verifică'));
+    chks.append(r);
+  });
+  box.append(chks);
+  box.append(el('p', 'note', T('hr_disclaimer')));
 }
 function scoreClip(c) {
   ensureSegs(c);
@@ -2818,7 +3195,7 @@ Return ONLY JSON:
       sources: (Array.isArray(v.sources) ? v.sources : []).slice(0, 6).map((x) => ({ title: String(x.title || x.url || '').slice(0, 100), url: safe(x.url) })).filter((x) => x.url),
     };
   } catch (e) {
-    c.research = { ok: false, error: e?.code === 'rate_limited' ? 'Claude is busy — try again in a minute' : 'Research failed' };
+    c.research = { ok: false, error: e?.code === 'rate_limited' ? 'Limită API atinsă — încearcă peste un minut' : 'Cercetarea a eșuat' };
   }
   scoreClip(c); updateCard(c);
   if (S.current === c) renderScore(c);
@@ -2864,7 +3241,7 @@ function renderScore(c) {
     const ul = el('ul', 'sc-ev');
     for (const [k, v] of Object.entries(c.ai.evidence || {})) if (v) { const li = el('li'); li.append(el('b', '', k[0].toUpperCase() + k.slice(1) + ' ' + (c.ai[k] ?? '') + ': '), document.createTextNode(v)); ul.append(li); }
     (c.ai.weaknesses || []).forEach((x) => ul.append(el('li', 'neg', '− ' + x)));
-    if (ul.children.length) box.append(ul); else box.append(el('p', 'note', 'Picked by Claude without written evidence (older result).'));
+    if (ul.children.length) box.append(ul); else box.append(el('p', 'note', 'Selectat de AI fără note detaliate.'));
   }
   box.append(el('p', 'sec', 'Research: similar clips'));
   const r = c.research;
@@ -2885,10 +3262,11 @@ function renderScore(c) {
   }
   if (sampleFn) { const b = el('button', '', r?.ok ? 'Research again' : 'Research now'); b.onclick = () => researchClip(c, true).then(() => renderScore(c)); box.append(b); }
 }
-// keep the score honest as the clip is edited
+// keep the score and Hook Reward honest as the clip is edited
 const _refresh = refresh;
-refresh = function () { _refresh(); const c = S.current; if (c && !S.playing) { clearTimeout(refresh.t); refresh.t = setTimeout(() => { scoreClip(c); renderScore(c); }, 400); } };
+refresh = function () { _refresh(); const c = S.current; if (c && !S.playing) { clearTimeout(refresh.t); refresh.t = setTimeout(() => { scoreClip(c); renderScore(c); renderHookReward(c); }, 400); } };
 const _open2 = openEditor;
-openEditor = async function (c) { await _open2(c); scoreClip(c); renderScore(c); };
+openEditor = async function (c) { await _open2(c); scoreClip(c); renderScore(c); renderHookReward(c); renderHookChips(c); };
+window.__velocip = { state: () => S, computeHookReward, renderScore, renderHookReward, renderHookChips };
 
 }

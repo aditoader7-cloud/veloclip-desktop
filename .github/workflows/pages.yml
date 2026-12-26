@@ -1,14 +1,11 @@
-name: Deploy web app to GitHub Pages
-# Publishes web/ to the gh-pages branch, which GitHub Pages serves at
-# https://bennettc1213.github.io/clipmint-app/
+name: Deploy VeloClip web app to GitHub Pages
 on:
-  push:
-    branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: pages, cancel-in-progress: true }
+concurrency:
+  group: pages
+  cancel-in-progress: true
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -22,5 +19,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -qm "Deploy ${GITHUB_SHA::7}"
+          git commit -qm "Deploy VeloClip ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages

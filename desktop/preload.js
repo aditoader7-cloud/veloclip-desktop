@@ -1,6 +1,6 @@
-// Safe bridge from the Clipmint page to desktop-only features (link downloads).
+// Safe bridge from VeloClip page to desktop-only features (link downloads & auto-save).
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('clipmintDesktop', {
+const api = {
   links: true,
   fetchLink: (url, quality) => ipcRenderer.invoke('cm:fetchLink', { url: String(url), quality: String(quality) }),
   cancelLink: () => ipcRenderer.invoke('cm:cancelLink'),
@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld('clipmintDesktop', {
   onSaved: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on('cm:saved', h); return () => ipcRenderer.removeListener('cm:saved', h); },
   showItem: (p) => ipcRenderer.invoke('cm:showItem', String(p)),
   onLinkProgress: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on('cm:linkProgress', h); return () => ipcRenderer.removeListener('cm:linkProgress', h); },
-});
+};
+contextBridge.exposeInMainWorld('velocipDesktop', api);
+contextBridge.exposeInMainWorld('clipmintDesktop', api);

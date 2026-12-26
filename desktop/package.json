@@ -1,9 +1,9 @@
 {
-  "name": "clipmint",
-  "productName": "Clipmint",
-  "version": "1.9.1",
-  "description": "Free AI video clipper: long video in, captioned vertical clips out.",
-  "author": "Bennett Church (BencStudio)",
+  "name": "velocip",
+  "productName": "VeloClip",
+  "version": "2.0.0",
+  "description": "VeloClip — AI video clipper local cu suport nativ Română, Scor Viralitate 0–99 & Hook Reward.",
+  "author": "VeloClip (based on Clipmint by Bennett Church / BencStudio)",
   "license": "MIT",
   "main": "main.js",
   "scripts": {
@@ -15,8 +15,8 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "com.bencstudio.clipmint",
-    "productName": "Clipmint",
+    "appId": "ro.velocip.app",
+    "productName": "VeloClip",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -35,7 +35,7 @@
         "to": "web"
       }
     ],
-    "artifactName": "Clipmint-${version}-${os}-${arch}.${ext}",
+    "artifactName": "VeloClip-${version}-${os}-${arch}.${ext}",
     "win": {
       "target": [
         {
@@ -59,10 +59,10 @@
       "runAfterFinish": false,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "Clipmint"
+      "shortcutName": "VeloClip"
     },
     "portable": {
-      "artifactName": "Clipmint-${version}-windows-portable.${ext}"
+      "artifactName": "VeloClip-${version}-windows-portable.${ext}"
     },
     "mac": {
       "target": [
@@ -93,13 +93,9 @@
         }
       ],
       "category": "AudioVideo",
-      "maintainer": "BencStudio"
+      "maintainer": "VeloClip"
     },
     "publish": null,
     "afterSign": "build/adhoc-sign.js"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/bennettc1213/clipmint-app.git"
   }
 }

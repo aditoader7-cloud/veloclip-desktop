@@ -1,12 +1,12 @@
 {
-  "name": "Clipmint — free AI video clipper",
-  "short_name": "Clipmint",
-  "description": "Turn long videos into captioned vertical clips. Runs in your browser; your video never leaves your device.",
+  "name": "VeloClip — AI Video Clipper",
+  "short_name": "VeloClip",
+  "description": "Transformă videoclipuri lungi în clipuri virale 9:16 cu subtitrări Română, Scor Viralitate 0–99 și Hook Reward. 100% local.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f6f3",
-  "theme_color": "#0e100f",
+  "background_color": "#07090F",
+  "theme_color": "#07090F",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

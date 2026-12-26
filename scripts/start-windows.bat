@@ -1,3 +1,4 @@
 @echo off
+title VeloClip
 cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1"

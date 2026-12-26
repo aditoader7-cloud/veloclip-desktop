@@ -1,4 +1,4 @@
-// Clipmint desktop: serves the web app from a private local server and opens it in its own window.
+// VeloClip desktop: serves the web app from a private local server and opens it in its own window.
 const { app, BrowserWindow, shell, net, ipcMain } = require('electron');
 const links = require('./linkfetch');
 const http = require('http');
@@ -22,7 +22,7 @@ function serve() {
       if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
       fs.stat(file, (err, st) => {
         if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
-        res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' });
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-cache', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' });
         fs.createReadStream(file).pipe(res);
       });
     });
@@ -30,21 +30,22 @@ function serve() {
   });
 }
 
-/* ---------- update check: tell the user when a newer version is on GitHub ---------- */
-const REPO = 'bennettc1213/clipmint-app';
+/* ---------- update check: disabled by default unless VELOCLIP_UPDATE_REPO is configured ---------- */
+const REPO = process.env.VELOCLIP_UPDATE_REPO || '';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function downloadName() {
   const arm = process.arch === 'arm64';
-  if (process.platform === 'win32') return process.env.PORTABLE_EXECUTABLE_FILE ? 'Clipmint-Windows-Portable.exe' : arm ? 'Clipmint-Windows-arm64.exe' : 'Clipmint-Windows-x64.exe';
-  if (process.platform === 'darwin') return 'Clipmint-macOS.dmg';
-  if (process.env.APPIMAGE) return arm ? 'Clipmint-Linux-arm64.AppImage' : 'Clipmint-Linux-x64.AppImage';
-  return arm ? 'Clipmint-Linux-arm64.AppImage' : 'Clipmint-Linux-x64.deb';
+  if (process.platform === 'win32') return process.env.PORTABLE_EXECUTABLE_FILE ? 'VeloClip-Windows-Portable.exe' : arm ? 'VeloClip-Windows-arm64.exe' : 'VeloClip-Windows-x64.exe';
+  if (process.platform === 'darwin') return 'VeloClip-macOS.dmg';
+  if (process.env.APPIMAGE) return arm ? 'VeloClip-Linux-arm64.AppImage' : 'VeloClip-Linux-x64.AppImage';
+  return arm ? 'VeloClip-Linux-arm64.AppImage' : 'VeloClip-Linux-x64.deb';
 }
 let shownVersion = null;
 async function checkForUpdate(win) {
+  if (!REPO) return;
   if (process.env.CLIPMINT_UPDATE_PROBE) console.log('UPDATE CHECK START');
   try {
-    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Clipmint' } });
+    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VeloClip' } });
     if (process.env.CLIPMINT_UPDATE_PROBE) console.log('UPDATE CHECK STATUS', res.status);
     if (!res.ok) return;
     const rel = await res.json();
@@ -57,12 +58,12 @@ async function checkForUpdate(win) {
       document.getElementById('cmUpdate')?.remove();
       const d = document.createElement('div'); d.id = 'cmUpdate';
       d.setAttribute('role', 'status');
-      d.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99999;display:flex;gap:10px;align-items:center;padding:12px 14px 12px 16px;border-radius:14px;background:#10231b;color:#fff;font:500 14px/1.3 Inter,system-ui,sans-serif;box-shadow:0 12px 40px #0004;max-width:min(460px,calc(100vw - 36px))';
-      const t = document.createElement('span'); t.textContent = 'Clipmint ' + i.latest + ' is available (you have ' + i.current + ').';
-      const a = document.createElement('a'); a.href = i.url; a.target = '_blank'; a.textContent = 'Download update';
-      a.style.cssText = 'background:#3ddc97;color:#062;padding:7px 12px;border-radius:999px;text-decoration:none;font-weight:600;white-space:nowrap';
-      const n = document.createElement('a'); n.href = i.notes; n.target = '_blank'; n.textContent = "What's new"; n.style.cssText = 'color:#bfe;white-space:nowrap';
-      const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'Dismiss');
+      d.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99999;display:flex;gap:10px;align-items:center;padding:12px 14px 12px 16px;border-radius:14px;background:#0D111A;border:1px solid #222B3E;color:#F8FAFC;font:500 14px/1.3 Inter,system-ui,sans-serif;box-shadow:0 12px 40px #0008;max-width:min(460px,calc(100vw - 36px))';
+      const t = document.createElement('span'); t.textContent = 'VeloClip ' + i.latest + ' este disponibil (ai ' + i.current + ').';
+      const a = document.createElement('a'); a.href = i.url; a.target = '_blank'; a.textContent = 'Descarcă';
+      a.style.cssText = 'background:#3B82F6;color:#FFFFFF;padding:7px 12px;border-radius:999px;text-decoration:none;font-weight:700;white-space:nowrap';
+      const n = document.createElement('a'); n.href = i.notes; n.target = '_blank'; n.textContent = "Noutăți"; n.style.cssText = 'color:#94A3B8;white-space:nowrap';
+      const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'Închide');
       x.style.cssText = 'background:none;border:0;color:#fff9;font-size:15px;cursor:pointer;padding:4px;min-height:0;width:auto';
       x.onclick = () => d.remove();
       d.append(t, a, n, x); document.body.append(d);
@@ -73,7 +74,7 @@ async function checkForUpdate(win) {
 
 async function createWindow() {
   const port = await serve();
-  const win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, title: 'Clipmint', backgroundColor: '#f6f6f3',
+  const win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, title: 'VeloClip', backgroundColor: '#07090F',
     icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') } });
   // links (API key pages, GitHub) open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
@@ -81,10 +82,10 @@ async function createWindow() {
   if (SMOKE) require('./smoke')(win);
   win.loadURL(`http://127.0.0.1:${port}/index.html`);
   if (!SMOKE || process.env.CLIPMINT_SMOKE_REALSAVE) {
-    // exported clips go straight to Downloads/Clipmint (no save dialog for every clip)
+    // exported clips go straight to Downloads/VeloClip (no save dialog for every clip)
     win.webContents.session.on('will-download', (_e, item) => {
       const fs = require('fs');
-      const dir = path.join(app.getPath('downloads'), 'Clipmint'); fs.mkdirSync(dir, { recursive: true });
+      const dir = path.join(app.getPath('downloads'), 'VeloClip'); fs.mkdirSync(dir, { recursive: true });
       const base = item.getFilename().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'clip.mp4';
       const ext = path.extname(base), stem = base.slice(0, base.length - ext.length);
       let file = path.join(dir, base), n = 2;

@@ -1,4 +1,4 @@
-// Clipmint transcription worker: Whisper running fully in the browser (no API key).
+// VeloClip transcription worker: Whisper running locally in the browser (RO + EN + multilingual).
 import { pipeline, env } from './vendor/transformers.min.js';
 import './packs.js';
 
@@ -110,7 +110,7 @@ function toWords(text, s, e, vo) {
 }
 /* ---------- hallucination filters (Whisper loops on music, noise and silence) ---------- */
 const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim();
-const JUNK = /^(thank you\.?|thanks for watching!?|thank you for watching!?|subtitles by.*|please subscribe.*|you|bye\.?|\.+|♪+|\[.*\]|\(.*\))$/i;
+const JUNK = /^(thank you\.?|thanks for watching!?|thank you for watching!?|subtitles by.*|please subscribe.*|you|bye\.?|\.+|♪+|\[.*\]|\(.*\)|mulțumesc(\s+pentru\s+vizionare)?[.!]?|vă\s+mulțumesc(\s+pentru\s+vizionare)?[.!]?|subtitrare(\s+realizată)?\s+de.*|abonați-vă.*|nu\s+uitați\s+să\s+vă\s+abonați.*|la\s+revedere[.!]?|vizionare\s+plăcută[.!]?)$/iu;
 function collapseLoops(text) {
   // "I'm just like, I'm just like, I'm just like," -> "I'm just like,"
   const w = text.split(/\s+/);

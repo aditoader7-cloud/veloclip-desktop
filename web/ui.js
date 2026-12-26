@@ -1,4 +1,4 @@
-/* Clipmint interface motion: follow cursor, magnetic buttons, spotlight borders, sliding tab indicator. */
+/* VeloClip interface motion: magnetic CTAs, spotlight borders, sliding tabs, enhanced selects, toasts. */
 {
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine = matchMedia('(pointer: fine)').matches;
@@ -6,34 +6,18 @@ const fine = matchMedia('(pointer: fine)').matches;
 // staggered hero words
 document.querySelectorAll('#heroH .w').forEach((w, i) => w.style.animationDelay = (0.06 * i + 0.05) + 's');
 
-// cursor: a dot plus a lagging ring that swells over anything clickable
-if (fine && !reduce) {
-  const dot = document.createElement('div'), ring = document.createElement('div');
-  dot.className = 'cur-dot'; ring.className = 'cur-ring';
-  document.body.append(dot, ring);
-  let mx = -100, my = -100, rx = -100, ry = -100;
-  addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; dot.style.transform = `translate(${mx}px,${my}px) translate(-50%,-50%)`; }, { passive: true });
-  const tick = () => { rx += (mx - rx) * 0.18; ry += (my - ry) * 0.18; ring.style.transform = `translate(${rx}px,${ry}px) translate(-50%,-50%)`; requestAnimationFrame(tick); };
-  tick();
-  const hot = 'button,a,select,[role=button],.thumb,.tpls button,input[type=range],input[type=checkbox],input[type=color],.lines small,.fxrow small';
-  addEventListener('pointerover', (e) => ring.classList.toggle('on', !!e.target.closest?.(hot)));
-  addEventListener('pointerdown', () => ring.classList.add('press'));
-  addEventListener('pointerup', () => ring.classList.remove('press'));
-  document.addEventListener('pointerleave', () => { mx = my = -100; });
-}
-
-// magnetic primary buttons
+// subtle magnetic primary buttons
 if (fine && !reduce) {
   addEventListener('pointermove', (e) => {
     for (const b of document.querySelectorAll('.mag')) {
       const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const dx = e.clientX - cx, dy = e.clientY - cy, near = Math.abs(dx) < r.width / 2 + 40 && Math.abs(dy) < r.height / 2 + 30;
-      b.style.transform = near && !b.disabled ? `translate(${dx * 0.12}px,${dy * 0.25}px)` : '';
+      const dx = e.clientX - cx, dy = e.clientY - cy, near = Math.abs(dx) < r.width / 2 + 36 && Math.abs(dy) < r.height / 2 + 26;
+      b.style.transform = near && !b.disabled ? `translate(${dx * 0.09}px,${dy * 0.18}px)` : '';
     }
   }, { passive: true });
 }
 
-// spotlight: feed pointer position into cards and the drop zone
+// spotlight border position on cards and drop zone
 addEventListener('pointermove', (e) => {
   const t = e.target.closest?.('.spot,.zone');
   if (!t) return;
@@ -50,7 +34,9 @@ function placeInd() {
 }
 tabs?.addEventListener('click', () => requestAnimationFrame(placeInd));
 new ResizeObserver(placeInd).observe(document.body);
-new MutationObserver(placeInd).observe(document.getElementById('editor'), { attributes: true, attributeFilter: ['hidden'] });
+const edEl = document.getElementById('editor');
+if (edEl) new MutationObserver(placeInd).observe(edEl, { attributes: true, attributeFilter: ['hidden'] });
+window.addEventListener('velocip:langchange', () => requestAnimationFrame(placeInd));
 }
 
 /* ================= component set v2 ================= */
@@ -124,21 +110,27 @@ function sync(rec) {
   } else {
     const o = rec.sel.options[idx];
     rec.txt.textContent = o ? o.textContent.split(' — ')[0] : '';
-    if (rec.txt.animate && !reduce) rec.txt.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (rec.txt.animate && !reduce) rec.txt.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
     [...rec.menu.children].forEach((it, i) => it.classList.toggle('on', i === idx));
   }
 }
 document.addEventListener('pointerdown', (e) => { if (openDD && !openDD.wrap.contains(e.target)) closeDD(); });
-// mark segmented selects, then enhance everything
 ['aspect', 'eAspect'].forEach((id) => { const s = document.getElementById(id); if (s) s.dataset.ui = 'seg'; });
 document.querySelectorAll('select').forEach(enhanceSelect);
-// keep in step when app code sets .value directly
-setInterval(() => { for (const r of enhanced) { if (r.sel.options.length && r.build && r.menu.children.length !== r.sel.options.length) r.build(); sync(r); } }, 250);
+const refreshAllSelects = () => {
+  for (const r of enhanced) {
+    if (r.sel.options.length && r.build) r.build();
+    r.last = null; sync(r);
+  }
+};
+window.addEventListener('velocip:langchange', () => setTimeout(refreshAllSelects, 20));
+setInterval(() => { for (const r of enhanced) { if (r.sel.options.length && r.build && r.menu.children.length !== r.sel.options.length) r.build(); sync(r); } }, 350);
 addEventListener('resize', () => enhanced.forEach((r) => { if (r.seg) { r.last = null; sync(r); } }));
-new MutationObserver(() => enhanced.forEach((r) => { if (r.seg) { r.last = null; sync(r); } })).observe(document.getElementById('editor'), { attributes: true, attributeFilter: ['hidden'] });
+const ed = document.getElementById('editor');
+if (ed) new MutationObserver(() => enhanced.forEach((r) => { if (r.seg) { r.last = null; sync(r); } })).observe(ed, { attributes: true, attributeFilter: ['hidden'] });
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => setTimeout(() => enhanced.forEach((r) => { if (r.seg) { r.last = null; sync(r); } }), 30)));
 
-/* ---- ripple on every button, spark burst on primary buttons ---- */
+/* ---- ripple on every button, cobalt spark burst on primary buttons ---- */
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest?.('button'); if (!b || b.disabled || reduce) return;
   const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
@@ -164,21 +156,26 @@ window.CM = window.CM || {}; window.CM.sparks = sparks;
 const tray = mk('div', 'toasts'); tray.setAttribute('aria-live', 'polite'); document.body.append(tray);
 window.CM.toast = (msg, kind = 'ok') => {
   const t = mk('div', 'toast ' + kind); const ic = mk('i'); t.append(ic, mk('span', '', msg));
-  tray.append(t); setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 2600);
+  tray.append(t); setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 2800);
 };
 
-/* ---- flip words in the hero ---- */
+/* ---- localized flip words in the hero ---- */
 const flip = document.getElementById('flipWord');
-if (flip && !reduce) {
-  const words = ['hold attention', 'stop the scroll', 'get shared', 'go viral'];
+if (flip) {
+  const getWords = () => (window.VC_I18N ? window.VC_I18N.flipWords() : ['opresc scroll-ul', 'aduc vizualizări', 'câștigă campanii', 'devin virale']);
   let i = 0;
-  setInterval(() => {
-    i = (i + 1) % words.length;
-    flip.animate([{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translateY(-.35em)', filter: 'blur(6px)' }], { duration: 280, easing: 'ease-in' }).onfinish = () => {
-      flip.textContent = words[i];
-      flip.animate([{ opacity: 0, transform: 'translateY(.35em)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    };
-  }, 2600);
+  flip.textContent = getWords()[0];
+  window.addEventListener('velocip:langchange', () => { i = 0; flip.textContent = getWords()[0]; });
+  if (!reduce) {
+    setInterval(() => {
+      const words = getWords();
+      i = (i + 1) % words.length;
+      flip.animate([{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translateY(-.35em)', filter: 'blur(6px)' }], { duration: 280, easing: 'ease-in' }).onfinish = () => {
+        flip.textContent = words[i];
+        flip.animate([{ opacity: 0, transform: 'translateY(.35em)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      };
+    }, 2600);
+  }
 }
 
 /* ---- 3D tilt + glare on clip thumbnails ---- */
@@ -186,7 +183,7 @@ if (fine && !reduce) {
   document.addEventListener('pointermove', (e) => {
     const th = e.target.closest?.('.thumb'); if (!th) return;
     const r = th.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-    th.style.transform = `perspective(700px) rotateX(${(0.5 - py) * 7}deg) rotateY(${(px - 0.5) * 9}deg)`;
+    th.style.transform = `perspective(700px) rotateX(${(0.5 - py) * 6}deg) rotateY(${(px - 0.5) * 8}deg)`;
     th.style.setProperty('--gx', px * 100 + '%'); th.style.setProperty('--gy', py * 100 + '%');
   }, { passive: true });
   document.addEventListener('pointerout', (e) => { const th = e.target.closest?.('.thumb'); if (th && !th.contains(e.relatedTarget)) th.style.transform = ''; });
@@ -198,15 +195,15 @@ function bubble(inp) {
   const w = mk('span', 'rng'); inp.parentNode.insertBefore(w, inp); w.append(inp);
   const b = mk('b', 'rng-b'); w.append(b);
   const upd = () => { const p = (inp.value - inp.min) / (inp.max - inp.min); b.textContent = inp.value + (inp.id === 'ePos' || inp.id === 'eSize' || inp.id === 'eZoom' ? '%' : ''); b.style.left = `calc(${p * 100}% + ${(0.5 - p) * 16}px)`; w.style.setProperty('--p', p * 100 + '%'); };
-  inp.addEventListener('input', upd); setInterval(upd, 400); upd();
+  inp.addEventListener('input', upd); inp.addEventListener('change', upd); upd();
 }
 document.querySelectorAll('input[type=range]').forEach(bubble);
 
-/* ---- hero aurora follows the cursor slowly ---- */
+/* ---- subtle studio aurora on hero ---- */
 const hero = document.getElementById('home');
 if (hero && fine && !reduce) {
   const au = mk('div', 'aurora'); hero.prepend(au);
-  let tx = 60, ty = 40, cx = 60, cy = 40;
+  let tx = 65, ty = 35, cx = 65, cy = 35;
   hero.addEventListener('pointermove', (e) => { const r = hero.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width * 100; ty = (e.clientY - r.top) / r.height * 100; });
   const step = () => { cx += (tx - cx) * 0.04; cy += (ty - cy) * 0.04; au.style.setProperty('--ax', cx + '%'); au.style.setProperty('--ay', cy + '%'); requestAnimationFrame(step); };
   step();
